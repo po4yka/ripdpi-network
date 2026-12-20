@@ -255,6 +255,9 @@ forbidden = ["ripdpi-snell"]
 [patch.crates-io]
 paste = { path = "vendor/paste" }
 tor-dirmgr = { path = "vendor/tor-dirmgr" }
+tor-key-forge = { path = "vendor/tor-key-forge" }
+tor-keymgr = { path = "vendor/tor-keymgr" }
+tor-llcrypto = { path = "vendor/tor-llcrypto" }
 tor-ptmgr = { path = "vendor/tor-ptmgr" }
 h3 = { path = "vendor/h3" }
 quinn-proto = { path = "vendor/quinn-proto" }

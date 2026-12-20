@@ -39,8 +39,6 @@
 //! RUSTSEC-2023-0071. The default `kex-mlkem` feature adds ML-KEM key
 //! exchange to the algorithms the client offers in KEXINIT.
 //!
-//! The RUSTSEC-2023-0071 waiver in `native/rust/deny.toml` covers only the
-//! `rsa` 0.9 copy that Arti pulls in; it does not apply to this crate.
 //! Private keys pass `validate_secret_key_resources` before decoding, so an
 //! OpenSSH key with an out-of-range bcrypt round count is rejected with
 //! `KeyResourceLimit` before any key derivation runs. Vendored patches and
