@@ -4,7 +4,7 @@
 
 [workspace]
 resolver = "2"
-exclude = ["vendor/shadowsocks", "vendor/quinn-proto", "vendor/russh", "vendor/tungstenite", "vendor/boringtun", "vendor/smoltcp"]
+exclude = ["vendor/shadowsocks", "vendor/quinn-proto", "vendor/russh", "vendor/tungstenite", "vendor/boringtun", "vendor/smoltcp", "vendor/sysinfo"]
 members = [
     "vendor/paste",
     "crates/dev/golden-test-support",

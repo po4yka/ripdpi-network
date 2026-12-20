@@ -167,6 +167,10 @@ pub(crate) fn get_users(users: &mut Vec<User>) {
     users.clear();
 
     let mut resume_handle: u32 = 0;
+    // SAFETY: The output slots start empty. On success (or a partial NetUserEnum
+    // page), Windows supplies aligned records for the returned counts and levels.
+    // NetApiBuffer and LsaBuffer own each allocation until we copy the names and
+    // SIDs. The UTF-16 names are terminated for NetAPI and byte-counted for LSA.
     unsafe {
         loop {
             let mut buffer: NetApiBuffer<USER_INFO_0> = Default::default();
@@ -183,6 +187,9 @@ pub(crate) fn get_users(users: &mut Vec<User>) {
                 Some(&mut resume_handle),
             );
             if status == NERR_Success || status == ERROR_MORE_DATA.0 {
+                if buffer.0.is_null() || nb_read == 0 {
+                    break;
+                }
                 let entries = std::slice::from_raw_parts(buffer.0, nb_read as _);
                 for entry in entries {
                     if entry.usri0_name.is_null() {
@@ -196,7 +203,8 @@ pub(crate) fn get_users(users: &mut Vec<User>) {
                         23,
                         user.inner_mut_as_bytes(),
                     ) == NERR_Success
-                        && let Some(sid) = Sid::from_psid((*user.0).usri23_user_sid)
+                        && let Some(info) = user.0.as_ref()
+                        && let Some(sid) = Sid::from_psid(info.usri23_user_sid)
                     {
                         // Get the account name from the SID (because it's usually
                         // a better name), but fall back to the name we were given
@@ -236,12 +244,13 @@ pub(crate) fn get_users(users: &mut Vec<User>) {
         let mut uids: LsaBuffer<LUID> = Default::default();
         if LsaEnumerateLogonSessions(&mut nb_sessions, uids.inner_mut()).is_err() {
             sysinfo_debug!("LsaEnumerateLogonSessions failed");
-        } else {
-            let entries = std::slice::from_raw_parts_mut(uids.0, nb_sessions as _);
+        } else if !uids.0.is_null() && nb_sessions != 0 {
+            let entries = std::slice::from_raw_parts(uids.0, nb_sessions as _);
             for entry in entries {
                 let mut data: LsaBuffer<SECURITY_LOGON_SESSION_DATA> = Default::default();
-                if LsaGetLogonSessionData(entry, data.inner_mut()).is_ok() && !data.0.is_null() {
-                    let data = *data.0;
+                if LsaGetLogonSessionData(entry, data.inner_mut()).is_ok()
+                    && let Some(data) = data.0.as_ref()
+                {
                     if data.LogonType == SECURITY_LOGON_TYPE::Network.0 as u32 {
                         continue;
                     }
@@ -259,6 +268,9 @@ pub(crate) fn get_users(users: &mut Vec<User>) {
                     // a better name), but fall back to the name we were given
                     // if this fails.
                     let name = sid.account_name().unwrap_or_else(|| {
+                        if data.UserName.Buffer.is_null() || data.UserName.Length == 0 {
+                            return String::new();
+                        }
                         String::from_utf16(std::slice::from_raw_parts(
                             data.UserName.Buffer.as_ptr(),
                             data.UserName.Length as usize / std::mem::size_of::<u16>(),

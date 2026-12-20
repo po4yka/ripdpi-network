@@ -4,8 +4,11 @@ use crate::network::refresh_networks_addresses;
 use crate::{IpNetwork, MacAddr, NetworkData};
 
 use std::collections::{HashMap, hash_map};
+use std::ptr::NonNull;
 
-use windows::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2};
+use windows::Win32::NetworkManagement::IpHelper::{
+    FreeMibTable, GetIfTable2, MIB_IF_ROW2, MIB_IF_TABLE2,
+};
 use windows::Win32::NetworkManagement::Ndis::MediaConnectStateDisconnected;
 
 macro_rules! old_and_new {
@@ -33,10 +36,24 @@ impl NetworksInner {
     pub(crate) fn refresh(&mut self, remove_not_listed_interfaces: bool) {
         let mut table: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
 
+        // SAFETY: GetIfTable2 writes to a local pointer. On success a non-null
+        // table has an aligned header followed by NumEntries initialized rows.
+        // Borrow only those rows and free the table after their last use.
         unsafe {
             if GetIfTable2(&mut table).is_err() {
                 return;
             }
+            let Some(table) = NonNull::new(table) else {
+                return;
+            };
+            let count = (*table.as_ptr()).NumEntries as usize;
+            let rows: &[MIB_IF_ROW2] = if count == 0 {
+                &[]
+            } else {
+                // Table is a variable-length array declared as one row in the bindings.
+                let first = &raw const (*table.as_ptr()).Table;
+                std::slice::from_raw_parts(first.cast(), count)
+            };
 
             for (_, data) in self.interfaces.iter_mut() {
                 data.inner.updated = false;
@@ -47,10 +64,8 @@ impl NetworksInner {
             // interesting), then we check its state: if not open, not interesting either. And finally,
             // we count the members of a same group: if there is more than 1, then it's software level.
             let mut groups = HashMap::new();
-            let mut indexes = Vec::new();
-            let ptr = (*table).Table.as_ptr();
-            for i in 0..(*table).NumEntries {
-                let ptr = &*ptr.offset(i as _);
+            let mut candidates = Vec::new();
+            for ptr in rows {
                 if (ptr.TransmitLinkSpeed == 0 && ptr.ReceiveLinkSpeed == 0)
                     || ptr.MediaConnectState == MediaConnectStateDisconnected
                     || ptr.PhysicalAddressLength == 0
@@ -74,10 +89,9 @@ impl NetworksInner {
                 if *entry > 1 {
                     continue;
                 }
-                indexes.push((i, id));
+                candidates.push((ptr, id));
             }
-            for (i, id) in indexes {
-                let ptr = &*ptr.offset(i as _);
+            for (ptr, id) in candidates {
                 if *groups.get(&id).unwrap_or(&0) > 1 {
                     continue;
                 }
@@ -146,7 +160,7 @@ impl NetworksInner {
                     }
                 }
             }
-            FreeMibTable(table as _);
+            FreeMibTable(table.as_ptr().cast());
         }
         if remove_not_listed_interfaces {
             // Remove interfaces which are gone.

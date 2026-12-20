@@ -4,8 +4,8 @@ use crate::{Disk, DiskKind, DiskRefreshKind};
 use crate::{DiskUsage, sys::ffi};
 
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFURL, kCFAllocatorDefault,
-    kCFTypeArrayCallBacks, kCFURLVolumeAvailableCapacityForImportantUsageKey,
+    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, CFURL, ConcreteType,
+    kCFAllocatorDefault, kCFTypeArrayCallBacks, kCFURLVolumeAvailableCapacityForImportantUsageKey,
     kCFURLVolumeAvailableCapacityKey, kCFURLVolumeIsBrowsableKey, kCFURLVolumeIsEjectableKey,
     kCFURLVolumeIsInternalKey, kCFURLVolumeIsLocalKey, kCFURLVolumeIsRemovableKey,
     kCFURLVolumeNameKey, kCFURLVolumeTotalCapacityKey, kCFURLVolumeUUIDStringKey,
@@ -391,44 +391,63 @@ fn get_available_volume_space(disk_props: &CFDictionary) -> Option<u64> {
     }
 }
 
-unsafe fn get_dict_value<T, F: FnOnce(*const c_void) -> Option<T>>(
+// SAFETY: Callers must supply a CFURL or IOKit property dictionary that
+// retains its CFString keys and Core Foundation values.
+unsafe fn get_dict_value<T: ConcreteType>(
     dict: &CFDictionary,
     key: Option<&CFString>,
-    callback: F,
-) -> Option<T> {
-    let mut value = std::ptr::null();
-    let key: *const CFString = key.map(|key| key as *const CFString).unwrap_or(ptr::null());
-    if unsafe { dict.value_if_present(key.cast(), &mut value) } {
-        callback(value)
-    } else {
-        None
-    }
+) -> Option<CFRetained<T>> {
+    let key = key?;
+    // SAFETY: The caller guarantees the dictionary types. get retains the
+    // value before downcast checks its runtime type.
+    let properties = unsafe { dict.cast_unchecked::<CFString, CFType>() };
+    properties.get(key)?.downcast().ok()
 }
 
 pub(super) unsafe fn get_str_value(dict: &CFDictionary, key: Option<&CFString>) -> Option<String> {
-    unsafe {
-        get_dict_value(dict, key, |v| {
-            let v = &*v.cast::<CFString>();
-            Some(v.to_string())
-        })
-    }
+    // SAFETY: The caller provides a CFURL or IOKit property dictionary.
+    let value = unsafe { get_dict_value::<CFString>(dict, key) }?;
+    Some(value.to_string())
 }
 
 unsafe fn get_bool_value(dict: &CFDictionary, key: Option<&CFString>) -> Option<bool> {
-    unsafe {
-        get_dict_value(dict, key, |v| {
-            let v = &*v.cast::<CFBoolean>();
-            Some(v.as_bool())
-        })
-    }
+    // SAFETY: The caller provides a CFURL property dictionary.
+    let value = unsafe { get_dict_value::<CFBoolean>(dict, key) }?;
+    Some(value.as_bool())
 }
 
 pub(super) unsafe fn get_int_value(dict: &CFDictionary, key: Option<&CFString>) -> Option<u64> {
+    // SAFETY: The caller provides a CFURL or IOKit property dictionary.
+    let value = unsafe { get_dict_value::<CFNumber>(dict, key) }?;
+    u64::try_from(value.as_i64()?).ok()
+}
+
+#[test]
+fn disk_properties_require_a_matching_key_and_type() {
+    let name = CFString::from_static_str("name");
+    let local = CFString::from_static_str("local");
+    let size = CFString::from_static_str("size");
+    let missing = CFString::from_static_str("missing");
+    let value = CFString::from_static_str("volume");
+    let bytes = CFNumber::new_i64(4096);
+    let invalid = CFString::from_static_str("invalid");
+    let negative = CFNumber::new_i64(-1);
+    let properties = CFDictionary::<CFString, CFType>::from_slices(
+        &[&name, &local, &size, &invalid],
+        &[&value, CFBoolean::new(true), &bytes, &negative],
+    );
+    let dict = properties.as_opaque();
+
+    // SAFETY: This dictionary retains its CFString keys and Core Foundation values.
     unsafe {
-        get_dict_value(dict, key, |v| {
-            let v = &*v.cast::<CFNumber>();
-            Some(v.as_i64()? as u64)
-        })
+        assert_eq!(get_str_value(dict, Some(&name)).as_deref(), Some("volume"));
+        assert_eq!(get_bool_value(dict, Some(&local)), Some(true));
+        assert_eq!(get_int_value(dict, Some(&size)), Some(4096));
+        assert_eq!(get_int_value(dict, Some(&invalid)), None);
+        assert_eq!(get_str_value(dict, None), None);
+        assert_eq!(get_str_value(dict, Some(&missing)), None);
+        assert_eq!(get_bool_value(dict, Some(&name)), None);
+        assert_eq!(get_int_value(dict, Some(&name)), None);
     }
 }
 
