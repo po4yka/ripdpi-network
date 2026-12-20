@@ -192,8 +192,6 @@ impl From<std::io::Error> for AnyTlsError {
     }
 }
 
-// Keep only the wire credential for reconnects. The input password is
-// discarded before the client starts any background work.
 struct SessionConfig {
     server_host: String,
     server_port: u16,
@@ -215,7 +213,6 @@ impl TryFrom<AnyTlsClientConfig> for SessionConfig {
         if config.server_host.is_empty() || config.server_name.is_empty() || credential.is_empty() {
             return Err(AnyTlsError::Config("server_host, server_name, and password are required".to_owned()));
         }
-        // AnyTLS requires exactly these 32 bytes at the start of the TLS payload.
         let auth_token = Zeroizing::new(Sha256::digest(credential.as_bytes()).into());
         Ok(Self {
             server_host: config.server_host,
