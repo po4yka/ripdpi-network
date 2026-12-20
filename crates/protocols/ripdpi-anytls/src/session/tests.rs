@@ -297,9 +297,8 @@ mod session_cache_tests {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.expect("listener");
         let mut client = idle_client();
         client.allow_network_dial = false;
-        let mut config = (*client.config).clone();
+        let config = Arc::get_mut(&mut client.config).expect("unshared client config");
         config.server_port = listener.local_addr().expect("address").port();
-        client.config = Arc::new(config);
 
         let error = client.open_tcp(TargetAddr::Domain("example.test".to_owned()), 443).await.expect_err("no dial");
         assert!(matches!(error, super::AnyTlsError::SessionClosed), "unexpected error: {error}");
@@ -545,6 +544,7 @@ mod tls_profile_tests {
             socket_protection: ripdpi_native_protect::SocketProtectionPolicy::Inactive,
             outbound_bind_ip: None,
         };
+        let config = super::SessionConfig::try_from(config).expect("valid TLS config");
         let (client, mut server) = tokio::io::duplex(64 * 1024);
         let handshake = tokio::spawn(async move { connect_tls(&config, client).await.map(|_| ()) });
         let mut header = [0_u8; 5];

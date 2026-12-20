@@ -14,6 +14,7 @@ use tokio::net::{TcpSocket, TcpStream};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::time::Instant;
 use tokio_boring::SslStream;
+use zeroize::Zeroizing;
 
 use crate::frame::{Command, Frame, FrameError};
 use crate::padding::{DEFAULT_PADDING_SCHEME, PaddingAction, PaddingScheme};
@@ -191,9 +192,49 @@ impl From<std::io::Error> for AnyTlsError {
     }
 }
 
+// Keep only the wire credential for reconnects. The input password is
+// discarded before the client starts any background work.
+struct SessionConfig {
+    server_host: String,
+    server_port: u16,
+    server_name: String,
+    auth_token: Zeroizing<[u8; 32]>,
+    tls_fingerprint_profile: String,
+    root_certificate_pem: Option<String>,
+    certificate_pin_sha256: Option<crate::pin::CertificatePinSha256>,
+    client_name: String,
+    socket_protection: ripdpi_native_protect::SocketProtectionPolicy,
+    outbound_bind_ip: Option<std::net::IpAddr>,
+}
+
+impl TryFrom<AnyTlsClientConfig> for SessionConfig {
+    type Error = AnyTlsError;
+
+    fn try_from(config: AnyTlsClientConfig) -> Result<Self, Self::Error> {
+        let credential = Zeroizing::new(config.password);
+        if config.server_host.is_empty() || config.server_name.is_empty() || credential.is_empty() {
+            return Err(AnyTlsError::Config("server_host, server_name, and password are required".to_owned()));
+        }
+        // AnyTLS requires exactly these 32 bytes at the start of the TLS payload.
+        let auth_token = Zeroizing::new(Sha256::digest(credential.as_bytes()).into());
+        Ok(Self {
+            server_host: config.server_host,
+            server_port: config.server_port,
+            server_name: config.server_name,
+            auth_token,
+            tls_fingerprint_profile: config.tls_fingerprint_profile,
+            root_certificate_pem: config.root_certificate_pem,
+            certificate_pin_sha256: config.certificate_pin_sha256,
+            client_name: config.client_name,
+            socket_protection: config.socket_protection,
+            outbound_bind_ip: config.outbound_bind_ip,
+        })
+    }
+}
+
 #[derive(Clone)]
 pub struct AnyTlsClient {
-    config: Arc<AnyTlsClientConfig>,
+    config: Arc<SessionConfig>,
     state: Arc<StdMutex<ClientState>>,
     padding_scheme: Arc<Mutex<PaddingScheme>>,
     tasks: Arc<OwnedTasks>,
@@ -312,9 +353,7 @@ impl AnyTlsClient {
         config: AnyTlsClientConfig,
         padding_scheme: SharedPaddingScheme,
     ) -> Result<Self, AnyTlsError> {
-        if config.server_host.is_empty() || config.server_name.is_empty() || config.password.is_empty() {
-            return Err(AnyTlsError::Config("server_host, server_name, and password are required".to_owned()));
-        }
+        let config = SessionConfig::try_from(config)?;
         let tasks = Arc::new(OwnedTasks::default());
         let owner = Arc::new(Owner(Arc::clone(&tasks)));
         Ok(Self {
@@ -621,7 +660,7 @@ impl AnyTlsClient {
     {
         let mut tls = connect_tls(&self.config, transport).await?;
         let padding_scheme = self.padding_scheme.lock().await.clone();
-        write_auth(&mut tls, &self.config.password, &padding_scheme).await?;
+        write_auth(&mut tls, &self.config.auth_token, &padding_scheme).await?;
 
         let (outbound_tx, outbound_rx) = mpsc::channel(128);
         let streams = Arc::new(StdMutex::new(HashMap::new()));
@@ -848,7 +887,7 @@ impl Drop for AnyTlsStream {
 ///
 /// NOT cancel-safe: a partial TLS handshake can remain on a borrowed transport;
 /// discard the underlying transport if the future is cancelled.
-async fn connect_tls<S>(config: &AnyTlsClientConfig, transport: S) -> Result<SslStream<S>, AnyTlsError>
+async fn connect_tls<S>(config: &SessionConfig, transport: S) -> Result<SslStream<S>, AnyTlsError>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
@@ -876,7 +915,7 @@ where
 /// cancellation.
 async fn write_auth<S>(
     stream: &mut SslStream<S>,
-    password: &str,
+    auth_token: &[u8; 32],
     padding_scheme: &PaddingScheme,
 ) -> Result<(), AnyTlsError>
 where
@@ -884,12 +923,12 @@ where
 {
     let padding_len =
         padding_scheme.auth_padding0_len(random_selector()).map_err(|error| AnyTlsError::Padding(error.to_string()))?;
-    let mut packet = Vec::with_capacity(34 + padding_len);
-    packet.extend_from_slice(&Sha256::digest(password.as_bytes()));
+    let mut packet = Zeroizing::new(Vec::with_capacity(34 + padding_len));
+    packet.extend_from_slice(auth_token);
     packet.extend_from_slice(
         &u16::try_from(padding_len).map_err(|_| AnyTlsError::Padding("padding0 too long".to_owned()))?.to_be_bytes(),
     );
-    packet.resize(packet.len() + padding_len, 0);
+    packet.resize(34 + padding_len, 0);
     stream.write_all(&packet).await?;
     Ok(())
 }
