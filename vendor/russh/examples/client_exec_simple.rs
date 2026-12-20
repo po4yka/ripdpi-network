@@ -25,8 +25,6 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
 
     info!("Connecting to {}:{}", cli.host, cli.port);
-    info!("Key path: {:?}", cli.private_key);
-    info!("OpenSSH Certificate path: {:?}", cli.openssh_certificate);
 
     // Session is a wrapper around a russh client, defined down below
     let mut ssh = Session::connect(

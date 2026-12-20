@@ -1263,16 +1263,8 @@ Cog3JMeTrb3LiPHgN6gU2P30MRp6L1j1J/MtlOAr5rux
         }
 
         // We should have at least one of each (ssh-add may add both key and cert for the same identity)
-        assert!(
-            key_count >= 1,
-            "Expected at least 1 public key, got {}",
-            key_count
-        );
-        assert!(
-            cert_count >= 1,
-            "Expected at least 1 certificate, got {}",
-            cert_count
-        );
+        assert!(key_count >= 1, "Expected at least one public key");
+        assert!(cert_count >= 1, "Expected at least one certificate");
 
         agent.kill().await.unwrap();
         agent.wait().await.unwrap();

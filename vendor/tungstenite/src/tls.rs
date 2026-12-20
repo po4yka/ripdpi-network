@@ -110,7 +110,7 @@ mod encryption {
 
                                 if !errors.is_empty() {
                                     log::warn!(
-                                        "native root CA certificate loading errors: {errors:?}"
+                                        "Failed to load some native root CA certificates"
                                     );
                                 }
 
@@ -118,13 +118,17 @@ mod encryption {
                                 // "rustls-tls-webpki-roots" feature is enabled.
                                 #[cfg(not(feature = "rustls-tls-webpki-roots"))]
                                 if certs.is_empty() {
-                                    return Err(std::io::Error::new(std::io::ErrorKind::NotFound, format!("no native root CA certificates found (errors: {errors:?})")).into());
+                                    return Err(std::io::Error::new(
+                                        std::io::ErrorKind::NotFound,
+                                        "no native root CA certificates found",
+                                    )
+                                    .into());
                                 }
 
-                                let total_number = certs.len();
-                                let (number_added, number_ignored) =
-                                    root_store.add_parsable_certificates(certs);
-                                log::debug!("Added {number_added}/{total_number} native root certificates (ignored {number_ignored})");
+                                let (_, ignored) = root_store.add_parsable_certificates(certs);
+                                if ignored > 0 {
+                                    log::debug!("Skipped invalid native root CA certificates");
+                                }
                             }
                             #[cfg(feature = "rustls-tls-webpki-roots")]
                             {

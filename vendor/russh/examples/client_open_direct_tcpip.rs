@@ -26,8 +26,6 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
 
     info!("Connecting to server: {}:{}", cli.host, cli.port);
-    info!("Key path: {:?}", cli.private_key);
-    info!("OpenSSH Certificate path: {:?}", cli.openssh_certificate);
 
     let forward_addr: SocketAddr = cli.forward_addr.parse()?;
     let listener = TcpListener::bind(&cli.local_addr).await?;

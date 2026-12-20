@@ -365,7 +365,7 @@ impl ServerKex {
                 })?;
 
                 // Hash signature
-                debug!("signing with key {key:?}");
+                debug!("signing the SSH exchange hash");
                 let signature = sign_with_hash_alg(
                     &PrivateKeyWithHashAlg::new(Arc::new(key.clone()), signature_hash_alg),
                     &hash,
