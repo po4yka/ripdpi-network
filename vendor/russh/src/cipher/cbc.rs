@@ -84,8 +84,6 @@ impl<C: BlockCipherEncrypt + BlockCipherDecrypt + Clone> InnerIvInit for CbcWrap
 mod tests {
     use aes::Aes128;
     use cbc::cipher::KeyIvInit;
-    #[cfg(feature = "cipher-3des")]
-    use des::TdesEde3;
 
     use super::{BlockStreamCipher, CbcWrapper, PacketLengthProbe};
 
@@ -108,23 +106,6 @@ mod tests {
         let mut cipher_after_probe = cipher;
         cipher_after_probe.decrypt_data(&mut decrypted);
         assert_eq!(decrypted, plaintext);
-    }
-
-    #[cfg(feature = "cipher-3des")]
-    #[test]
-    fn packet_length_probe_respects_3des_block_size() {
-        let plaintext = *b"0123456789ABCDEF";
-        let key = fixture_bytes::<24>(11);
-        let iv = fixture_bytes::<8>(5);
-
-        let mut encryptor = CbcWrapper::<TdesEde3>::new(&key.into(), &iv.into());
-        let mut ciphertext = plaintext;
-        encryptor.encrypt_data(&mut ciphertext);
-
-        let cipher = CbcWrapper::<TdesEde3>::new(&key.into(), &iv.into());
-        let mut probed_block = ciphertext;
-        cipher.decrypt_packet_length_block(&mut probed_block);
-        assert_eq!(probed_block, plaintext);
     }
 
     fn fixture_bytes<const N: usize>(seed: u8) -> [u8; N] {

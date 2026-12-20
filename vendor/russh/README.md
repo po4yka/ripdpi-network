@@ -82,7 +82,6 @@ Russh aims for broad interoperability, so it supports both algorithms currently 
 **Legacy**
 
 - `aes256-cbc`, `aes192-cbc`, `aes128-cbc` - `cipher-aes-cbc`
-- `3des-cbc` - `cipher-3des` (also enables `cipher-aes-cbc`), off by default
 
 ### MACs
 

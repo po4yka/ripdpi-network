@@ -45,4 +45,6 @@ keep their fixed-cost decoder paths. Plain PEM keys are subject to the input
 limit. Encrypted PKCS#8 DER is checked even under plain PEM armor, since the
 existing decoder accepts that form. These are resource limits, not a hard
 wall-clock limit on each device. The caller owns and joins admitted KDF work.
-No crypto algorithm or dependency version changes in this patch.
+
+The SSH transport does not accept `3des-cbc`. This fork removes the optional
+`cipher-3des` feature and its `des` alias. Keep this change when you update russh.
