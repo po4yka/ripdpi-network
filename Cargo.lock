@@ -2061,7 +2061,7 @@ checksum = "9985c9503b412198aa4197559e9a318524ebc4519c229bfa05a535828c950b9d"
 
 [[package]]
 name = "golden-test-support"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "serde_json",
  "similar",
@@ -2917,7 +2917,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "local-network-fixture"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "base64 0.23.1",
  "boring",
@@ -4339,7 +4339,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-anytls"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "boring",
  "local-network-fixture",
@@ -4355,7 +4355,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-apps-script-core"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -4384,7 +4384,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-dns-morph"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "data-encoding",
  "hickory-proto",
@@ -4396,7 +4396,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-dns-resolver"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "boring",
  "bytes",
@@ -4435,7 +4435,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-ech-dns"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "hickory-proto",
  "proptest",
@@ -4445,7 +4445,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-failure-classifier"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "libc",
  "ripdpi-packets",
@@ -4455,7 +4455,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-http1-framing"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "bytes",
  "http",
@@ -4468,7 +4468,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-hysteria2"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "blake2 0.11.0",
  "bytes",
@@ -4499,7 +4499,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-ipfrag"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "etherparse",
  "thiserror 2.0.21",
@@ -4507,7 +4507,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-masque"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "boring",
  "bytes",
@@ -4540,7 +4540,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-mieru"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "chacha20poly1305 0.11.0",
  "ring",
@@ -4551,7 +4551,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-native-log"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "crossbeam-queue",
  "flume",
@@ -4564,21 +4564,21 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-native-protect"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "ripdpi-network-time"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "nix 0.32.0",
 ]
 
 [[package]]
 name = "ripdpi-packets"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "aes",
  "enum-map",
@@ -4591,7 +4591,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-protocol-loopback"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "quinn",
  "rcgen",
@@ -4602,7 +4602,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-relay-core"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "arc-swap",
  "constant_time_eq 0.6.2",
@@ -4630,7 +4630,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-relay-mux"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "golden-test-support",
  "rand 0.10.5",
@@ -4640,7 +4640,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-relay-session"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "ripdpi-apps-script-core",
  "ripdpi-relay-core",
@@ -4650,7 +4650,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-relay-tls-transports"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "libc",
  "nix 0.32.0",
@@ -4674,18 +4674,18 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-session"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "ripdpi-packets",
 ]
 
 [[package]]
 name = "ripdpi-session-limit"
-version = "0.1.2"
+version = "0.1.3"
 
 [[package]]
 name = "ripdpi-shadowsocks"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "rand 0.10.5",
  "ripdpi-network-time",
@@ -4694,7 +4694,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-shadowtls"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "rand 0.10.5",
  "rcgen",
@@ -4709,7 +4709,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-snell"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -4719,7 +4719,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-socks5-core"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "anyhow",
  "log",
@@ -4733,7 +4733,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-ssh"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "base64 0.23.1",
  "ripdpi-native-protect",
@@ -4745,7 +4745,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-subprocess-protect"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "nix 0.32.0",
  "socket2",
@@ -4754,7 +4754,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-tls-profiles"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "boring",
  "golden-test-support",
@@ -4771,7 +4771,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-tor"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "arti-client",
  "rustls",
@@ -4786,7 +4786,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-trojan"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "boring",
  "hex",
@@ -4801,7 +4801,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-tuic"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "bytes",
  "local-network-fixture",
@@ -4823,7 +4823,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-vless"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "base64 0.23.1",
  "boring",
@@ -4853,7 +4853,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-warp-core"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -4878,7 +4878,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-warp-provisioning"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "boring",
  "bytes",
@@ -4897,7 +4897,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-wireguard-ws"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "futures",
  "getrandom 0.4.4",
@@ -4914,11 +4914,11 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-ws-transport-port"
-version = "0.1.2"
+version = "0.1.3"
 
 [[package]]
 name = "ripdpi-ws-tunnel"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "aes",
  "boring",
@@ -4941,7 +4941,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-xhttp"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "boring",
  "bytes",
