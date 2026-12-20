@@ -22,10 +22,10 @@ mod redaction_tests {
     #[test]
     fn debug_redacts_password_and_root_certificate() {
         let rendered = format!("{:?}", config_with_secrets());
-        assert!(!rendered.contains("super-secret-password"), "password leaked: {rendered}");
-        assert!(!rendered.contains("BEGIN CERTIFICATE"), "root certificate leaked: {rendered}");
-        assert!(rendered.contains("<redacted>"), "expected redaction marker: {rendered}");
-        assert!(rendered.contains("example.com"), "server_name should remain visible: {rendered}");
+        assert!(!rendered.contains("super-secret-password"), "password leaked");
+        assert!(!rendered.contains("BEGIN CERTIFICATE"), "root certificate leaked");
+        assert!(rendered.contains("<redacted>"), "expected redaction marker");
+        assert!(rendered.contains("example.com"), "server_name should remain visible");
     }
 
     #[test]
@@ -33,7 +33,7 @@ mod redaction_tests {
         let mut config = config_with_secrets();
         config.root_certificate_pem = None;
         let rendered = format!("{config:?}");
-        assert!(rendered.contains("root_certificate_pem: None"), "expected None rendering: {rendered}");
+        assert!(rendered.contains("root_certificate_pem: None"), "expected None rendering");
     }
 }
 

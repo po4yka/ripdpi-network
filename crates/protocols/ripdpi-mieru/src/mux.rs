@@ -976,7 +976,7 @@ mod tests {
                     match *entry {
                         SessionState::New => {
                             assert_eq!(data[0], 0x05);
-                            assert_eq!(data[1], 0x01, "CONNECT command for session {session_id}");
+                            assert!(data[1] == 0x01, "expected a CONNECT command");
                             *entry = SessionState::Connected;
                             let reply = [0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0];
                             server_send(&mut enc, &mut write_half, &mut seqs, session_id, &reply).await?;

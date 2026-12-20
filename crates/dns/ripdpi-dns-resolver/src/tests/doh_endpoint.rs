@@ -49,7 +49,7 @@ async fn exchange_with_foreign_certificate(connect_hooks: EncryptedDnsConnectHoo
 async fn doh_rejects_a_certificate_for_another_name() {
     let error = exchange_with_foreign_certificate(EncryptedDnsConnectHooks::new()).await;
 
-    assert!(error.to_string().contains("not valid for name"), "error: {error}");
+    assert!(error.to_string().contains("not valid for name"));
 }
 
 #[tokio::test]
@@ -59,7 +59,7 @@ async fn hooked_doh_rejects_a_certificate_for_another_name() {
 
     let error = exchange_with_foreign_certificate(hooks).await;
 
-    assert!(error.to_string().contains("not valid for name"), "error: {error}");
+    assert!(error.to_string().contains("not valid for name"));
 }
 
 #[tokio::test]

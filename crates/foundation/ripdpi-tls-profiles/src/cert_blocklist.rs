@@ -357,7 +357,7 @@ mod tests {
         let chain = chain();
         assert!(verify(&chain, BLOCKED_SPKI_SHA256.to_vec()).is_ok());
         let result = verify(&chain, vec![chain.intermediate_spki]);
-        assert!(matches!(result, Err(rustls::Error::InvalidCertificate(CertificateError::Revoked))), "{result:?}");
+        assert!(matches!(result, Err(rustls::Error::InvalidCertificate(CertificateError::Revoked))));
     }
 
     #[test]

@@ -273,7 +273,7 @@ fn dnscrypt_rejects_a_servfail_certificate_response() {
         message.metadata.response_code = ResponseCode::ServFail;
         message.to_vec().expect("response encodes")
     });
-    assert!(matches!(err, EncryptedDnsError::DnsCryptCertificate(_)), "{err:?}");
+    assert!(matches!(err, EncryptedDnsError::DnsCryptCertificate(_)));
 }
 
 #[test]
@@ -290,7 +290,7 @@ fn dnscrypt_ignores_a_certificate_under_another_owner_name() {
         ));
         response.to_vec().expect("response encodes")
     });
-    assert!(matches!(err, EncryptedDnsError::DnsCryptCertificate(_)), "{err:?}");
+    assert!(matches!(err, EncryptedDnsError::DnsCryptCertificate(_)));
 }
 
 #[test]

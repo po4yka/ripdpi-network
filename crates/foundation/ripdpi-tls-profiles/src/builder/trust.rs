@@ -54,9 +54,7 @@ mod tests {
         let certs = X509::stack_from_pem(MOZILLA_CA_PEM).expect("bundle parses");
         assert!(
             certs.len() >= 100,
-            "expected >=100 Mozilla CA roots in the bundle, got {} -- run \
-             ca-bundle/refresh.sh of this crate to refresh",
-            certs.len(),
+            "expected at least 100 Mozilla CA roots in the bundle. Run ca-bundle/refresh.sh to refresh it",
         );
     }
 

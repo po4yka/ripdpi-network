@@ -765,14 +765,12 @@ mod tests {
 
         let result = stream.use_password_auth(methods).await;
 
-        match result {
-            Err(SocksError::ArgumentInputError(msg)) => {
-                assert!(!msg.contains("username"));
-                assert!(!msg.contains(&sensitive_username));
-                assert_eq!(msg, "SOCKS5 credentials exceed RFC 1929 length limit");
-            }
-            other => panic!("expected ArgumentInputError for oversized username, got {other:?}"),
-        }
+        let Err(SocksError::ArgumentInputError(msg)) = result else {
+            panic!("expected ArgumentInputError for oversized username");
+        };
+        assert!(!msg.contains("username"));
+        assert!(!msg.contains(&sensitive_username));
+        assert!(msg == "SOCKS5 credentials exceed RFC 1929 length limit");
     }
 
     /// A 256-byte password must be rejected the same way (PLEN limit).
@@ -783,12 +781,10 @@ mod tests {
 
         let result = stream.use_password_auth(methods).await;
 
-        match result {
-            Err(SocksError::ArgumentInputError(msg)) => {
-                assert_eq!(msg, "SOCKS5 credentials exceed RFC 1929 length limit");
-            }
-            other => panic!("expected ArgumentInputError for oversized password, got {other:?}"),
-        }
+        assert!(matches!(
+            result,
+            Err(SocksError::ArgumentInputError("SOCKS5 credentials exceed RFC 1929 length limit"))
+        ));
     }
 
     #[tokio::test]
