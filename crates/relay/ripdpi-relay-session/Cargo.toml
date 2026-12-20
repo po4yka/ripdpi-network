@@ -9,8 +9,6 @@ workspace = true
 
 [dependencies]
 ripdpi-apps-script-core.workspace = true
-ripdpi-native-log = { workspace = true }
-ripdpi-quality.workspace = true
 ripdpi-relay-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -18,9 +16,3 @@ serde_json.workspace = true
 [features]
 snell = ["ripdpi-relay-core/snell"]
 tor = ["ripdpi-relay-core/tor"]
-
-[dev-dependencies]
-golden-test-support.workspace = true
-repo-test-support = { workspace = true }
-tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
