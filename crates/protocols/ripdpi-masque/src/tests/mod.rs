@@ -101,7 +101,7 @@ fn debug_output_redacts_masque_credentials_and_urls() {
     let debug = format!("{config:?}");
 
     for secret in ["query-secret", "relay-secret", "provider-secret", "proxy-secret", "private-key-secret"] {
-        assert!(!debug.contains(secret), "Debug output leaked {secret}");
+        assert!(!debug.contains(secret), "Debug output leaked a credential or URL component");
     }
     assert!(debug.contains("<redacted>"));
 }
