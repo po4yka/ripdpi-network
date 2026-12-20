@@ -14,17 +14,17 @@ pub(crate) struct SudokuTable {
 }
 
 impl SudokuTable {
-    pub(crate) fn new(password: &str) -> io::Result<Self> {
+    pub(crate) fn new(sudoku_seed: &str) -> io::Result<Self> {
         let patterns = base_patterns();
         if patterns.len() < 256 {
             return Err(io::Error::other("sudoku pattern table is incomplete"));
         }
 
         let mut order = (0..patterns.len()).collect::<Vec<_>>();
-        let hash = Sha256::digest(password.as_bytes());
+        let hash = Sha256::digest(sudoku_seed.as_bytes());
         let mut seed_bytes = [0u8; 8];
         seed_bytes.copy_from_slice(&hash[..8]);
-        // Xray seeds Go math/rand with the first 8 bytes of SHA-256(password).
+        // Xray uses the first eight digest bytes as the Go shuffle seed, even for an empty seed.
         GoRand::new(i64::from_be_bytes(seed_bytes)).shuffle(&mut order);
 
         let mut encode = vec![Vec::new(); 256];
