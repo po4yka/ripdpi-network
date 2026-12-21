@@ -10,7 +10,16 @@ python3 test_workspace.py
 cargo test --locked --workspace
 ```
 
-On macOS with the iOS SDK, install the `aarch64-apple-ios` target and run `python3 check_ios_crates.py`. The script checks each supported crate separately and rejects Android dependencies.
+## Mobile protocol profiles
+
+See `workspace.metadata.ripdpi.protocol-profiles` in `Cargo.toml`. Enable the listed features on `ripdpi-relay-session`. Android uses `snell` and `tor`. iOS uses `tor`. Add standalone crates as direct dependencies when necessary. Run `python3 test_workspace.py` to compare each profile with its Cargo dependency graph.
+
+On macOS with the iOS SDK, run the commands below. The check compiles each supported crate separately for an ARM64 device and simulator. It rejects Android, JNI, privileged operations and file descriptor drivers in the iOS graph.
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+python3 check_ios_crates.py
+```
 
 ## Integration
 

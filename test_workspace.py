@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 import check_ios_crates
 
@@ -17,6 +18,36 @@ class NetworkWorkspaceTests(unittest.TestCase):
             ],
         }
         self.assertEqual(check_ios_crates.network_crates(metadata), {"session", "new-engine"})
+
+    def test_mobile_profiles_cover_protocols_and_match_relay_features(self) -> None:
+        metadata = check_ios_crates.workspace_metadata()
+        profile = metadata["metadata"]["ripdpi"]["protocol-profiles"]
+        protocols = {
+            package["name"] for package in metadata["packages"]
+            if Path(package["manifest_path"]).parent.parent.name in {"protocols", "wireguard"}
+        }
+        shared = set(profile["relay"])
+        standalone = set(profile["standalone"])
+        android_only = set(profile["android-only"])
+        self.assertEqual(protocols, shared | standalone | android_only)
+        self.assertFalse(shared & standalone)
+        self.assertFalse((shared | standalone) & android_only)
+        self.assertIn("ripdpi-snell", android_only)
+        for target in ("aarch64-linux-android", *check_ios_crates.IOS_TARGETS):
+            with self.subTest(target=target):
+                android = target == "aarch64-linux-android"
+                features = profile["relay-features"]["android" if android else "ios"]
+                args = check_ios_crates.cargo_args("ripdpi-relay-session", target, features)
+                linked = check_ios_crates.dependencies(args)
+                self.assertEqual(protocols & linked, shared | android_only if android else shared)
+                if not android:
+                    self.assertEqual(check_ios_crates.forbidden_links(linked, android_only), set())
+
+    def test_ios_rejects_native_platform_and_indirect_android_dependencies(self) -> None:
+        rejected = {"jni-sys", "ndk-sys", "ripdpi-privileged-ops", "ripdpi-runtime-platform",
+                    "ripdpi-tun-driver", "ripdpi-snell", "ripdpi-relay-android"}
+        linked = rejected | {"ripdpi-packet-io", "ripdpi-native-protect"}
+        self.assertEqual(check_ios_crates.forbidden_links(linked, {"ripdpi-snell"}), rejected)
 
     def test_boring_build_does_not_watch_disposable_output(self) -> None:
         script = check_ios_crates.WORKSPACE / "vendor/boring-sys/build/main.rs"

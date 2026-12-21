@@ -249,8 +249,18 @@ protocols = ["foundation", "dns"]
 wireguard = ["foundation"]
 relay = ["foundation", "protocols"]
 
-[workspace.metadata.ripdpi.ios-check]
-forbidden = ["ripdpi-snell"]
+[workspace.metadata.ripdpi.protocol-profiles]
+relay = [
+    "ripdpi-anytls", "ripdpi-apps-script-core", "ripdpi-hysteria2", "ripdpi-masque",
+    "ripdpi-mieru", "ripdpi-shadowsocks", "ripdpi-shadowtls", "ripdpi-ssh", "ripdpi-tor",
+    "ripdpi-trojan", "ripdpi-tuic", "ripdpi-vless", "ripdpi-xhttp",
+]
+standalone = ["ripdpi-warp-core", "ripdpi-warp-provisioning", "ripdpi-wireguard-ws", "ripdpi-ws-tunnel"]
+android-only = ["ripdpi-snell"]
+
+[workspace.metadata.ripdpi.protocol-profiles.relay-features]
+android = ["snell", "tor"]
+ios = ["tor"]
 
 # A workspace that consumes these crates must repeat each entry that its lock file reaches.
 [patch.crates-io]

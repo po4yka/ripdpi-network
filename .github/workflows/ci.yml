@@ -22,6 +22,6 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: rustup target add aarch64-apple-ios
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
       - run: python3 check_ios_crates.py
       - run: cargo test --manifest-path vendor/sysinfo/Cargo.toml --locked --lib disk_properties_require_a_matching_key_and_type
