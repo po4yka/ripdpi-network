@@ -19,3 +19,20 @@ Use a fixed revision. Cargo consumers must apply the patches from this workspace
 The release version comes from `workspace.package.version` in `Cargo.toml`. Update the workspace lock with each version change. The Android libraries and application have independent versions.
 
 The history was extracted from RIPDPI through commit `cbd0aef467b7c32b53ea3bc34c01acf7512c2975`. The `Upstream-Commit` trailer identifies the original commit, including changes before the workspace moved to its own directory.
+
+## Packet runtime
+
+Use `ripdpi-packet-io` with a Tokio runtime. Each successful read or write
+transfers one raw IP packet. Use `WouldBlock` to request a readiness wait.
+A read of zero bytes signals a closed input. The adapter must keep the packet
+intact if the read buffer is too small. A short write is a terminal error.
+
+`PacketPipe::pair(mtu, capacity)` creates two connected endpoints. Each
+direction has a separate packet limit. A full queue rejects the next write.
+Drop one endpoint to wake its peer and let the peer drain the input queue.
+The stack device also limits its transmit queue to 4096 packets and 8 MiB.
+Use the queue observer to count drops.
+
+Call `run` with the session state and port after setup. Signal the session
+token to stop. Keep polling until the loop returns and shutdown completes.
+Start the next session with a fresh token, state and port.
