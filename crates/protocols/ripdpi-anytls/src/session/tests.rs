@@ -374,6 +374,21 @@ mod session_cache_tests {
     }
 
     #[tokio::test]
+    async fn fallback_ready_at_write_failure_preserves_the_authentication_error() {
+        let (sent, received) = tokio::sync::oneshot::channel();
+        let reader = async {
+            received.await.expect("fallback delivered");
+            Err(super::AnyTlsError::AuthenticationRejected)
+        };
+        let writer = async {
+            sent.send(()).expect("reader still active");
+            Err(super::AnyTlsError::Io("connection reset".to_owned()))
+        };
+        let result = super::supervise_session_io(reader, writer).await;
+        assert!(matches!(result, Err(super::AnyTlsError::AuthenticationRejected)));
+    }
+
+    #[tokio::test]
     async fn writer_failure_terminates_session_supervision() {
         let reader = std::future::pending::<Result<(), super::AnyTlsError>>();
         let writer = std::future::ready(Err(super::AnyTlsError::Io("writer failed".to_owned())));

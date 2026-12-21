@@ -1074,12 +1074,14 @@ where
 {
     tokio::pin!(reader);
     tokio::pin!(writer);
+    let write_result = tokio::select! {
+        result = &mut reader => return result,
+        result = &mut writer => result,
+    };
     tokio::select! {
+        biased;
         result = &mut reader => result,
-        result = &mut writer => match result {
-            Ok(()) => Err(AnyTlsError::SessionClosed),
-            Err(error) => Err(error),
-        },
+        () = std::future::ready(()) => Err(write_result.err().unwrap_or(AnyTlsError::SessionClosed)),
     }
 }
 
