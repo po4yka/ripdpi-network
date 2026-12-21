@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = ["tor-keymgr", "tor-key-forge", "tor-llcrypto"]
+
+[patch.crates-io]
+tor-llcrypto = { path = "tor-llcrypto" }
+tor-key-forge = { path = "tor-key-forge" }
+tor-keymgr = { path = "tor-keymgr" }

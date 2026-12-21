@@ -13,6 +13,7 @@ jobs:
       - run: python3 test_workspace.py
       - run: cargo fmt --check
       - run: cargo test --workspace --locked --jobs 2
+      - run: bash ci/arti/test.sh
       # This patched dependency is outside the workspace test set.
       - run: "cargo test --manifest-path vendor/russh/Cargo.toml --locked --jobs 2 --lib cipher::"
       - run: rustup target add x86_64-pc-windows-gnu
