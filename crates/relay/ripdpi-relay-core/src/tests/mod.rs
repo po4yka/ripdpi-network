@@ -1550,9 +1550,9 @@ fn relay_runtime_assigns_central_pool_policy_by_backend_family() {
     let xhttp = pool_config_for_backend(&xhttp_config);
     let chain = pool_config_for_backend(&sample_config("chain_relay"));
 
-    assert_eq!(64, hysteria.max_active_leases);
+    assert_eq!(256, hysteria.max_active_leases);
     assert_eq!(Duration::from_secs(45), hysteria.idle_timeout);
-    assert_eq!(48, xhttp.max_active_leases);
+    assert_eq!(256, xhttp.max_active_leases);
     assert_eq!(Duration::from_secs(20), xhttp.idle_timeout);
     assert_eq!(256, chain.max_active_leases);
     assert_eq!(Duration::from_secs(5), chain.idle_timeout);
@@ -1572,8 +1572,32 @@ fn vless_mux_pool_gives_xudp_its_own_lease_budget() {
 }
 
 #[test]
-fn single_carrier_pools_admit_every_admitted_socks_session() {
-    for kind in ["vless_reality", "mieru", "ssh", "chain_relay", "shadowtls_v3", "trojan", "shadowsocks", "tor"] {
+fn bounded_xhttp_pool_leases_follow_its_carrier_capacity() {
+    let mut config = sample_config("vless");
+    for (connections, leases) in [(1, 32), (4, 128)] {
+        plain_vless_config_mut(&mut config).xhttp_max_connections = Some(connections);
+        assert_eq!(leases, pool_config_for_backend(&config).max_active_leases);
+    }
+}
+
+#[test]
+fn relay_pools_admit_every_admitted_socks_session() {
+    for kind in [
+        "hysteria2",
+        "tuic_v5",
+        "masque",
+        "anytls",
+        "cloudflare_tunnel",
+        "vless",
+        "vless_reality",
+        "mieru",
+        "ssh",
+        "chain_relay",
+        "shadowtls_v3",
+        "trojan",
+        "shadowsocks",
+        "tor",
+    ] {
         let pool = pool_config_for_backend(&sample_config(kind));
         assert!(
             pool.max_active_leases >= crate::runtime_validation::MAX_CONCURRENT_SOCKS_SESSIONS,
