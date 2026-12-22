@@ -20,7 +20,7 @@ async fn cancelled_bootstrap_retry_does_not_report_false_readiness() {
             binary_path: PathBuf::from("/bin/sh"),
             arguments: vec![
                 "-c".into(),
-                "printf 'VERSION 1\\nCMETHOD obfs4 socks5 127.0.0.1:9\\nCMETHODS DONE\\n'; sleep 2".into(),
+                "printf 'VERSION 1\\nCMETHOD obfs4 socks5 127.0.0.1:9\\nCMETHODS DONE\\n'; read ignored".into(),
             ],
             run_on_startup: true,
         }],
