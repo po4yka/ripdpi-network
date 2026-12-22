@@ -40,7 +40,7 @@ fn loopback_pair() -> (TcpStream, TcpStream) {
 //
 // Code path under audit:
 //   desync_platform/socket_options.rs:11-25  →
-//   ripdpi-runtime-platform/src/socket/socket_options.rs:24-25  →
+//   ripdpi-runtime-platform/src/socket.rs  →
 //   ripdpi-privileged-ops/src/linux/socket_options.rs:128-139
 //
 // The setsockopt(IPPROTO_TCP, TCP_MD5SIG, ...) IS issued on Linux/Android

@@ -15,17 +15,29 @@ use std::os::fd::AsRawFd;
 
 mod capabilities;
 mod fragmentation;
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+mod portable;
 mod raw_packet;
-mod socket_options;
-mod tcp_info;
 mod tcp_repair;
-mod ttl;
 mod types;
 
 pub mod experimental_tier3;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
 
+#[cfg(any(target_os = "linux", target_os = "android"))]
+use linux as backend;
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+use portable as backend;
+
+#[cfg(any(feature = "privileged-packets", not(any(target_os = "linux", target_os = "android"))))]
+pub use backend::set_tcp_md5sig;
+pub use backend::{
+    attach_drop_sack, attach_strip_timestamps, bind_udp_low_port, detach_drop_sack, enable_recv_ttl,
+    enable_tcp_fastopen_connect, get_rcvbuf, get_tcp_window_clamp, original_dst, read_chunk_with_ttl, set_rcvbuf,
+    set_tcp_window_clamp, tcp_ack_progress, tcp_activation_state, tcp_round_trip_time_ms, tcp_segment_hint,
+    tcp_total_retransmissions, try_set_stream_ttl_with_outcome, wait_tcp_stage,
+};
 pub use capabilities::detect_default_ttl;
 pub use experimental_tier3::{
     IcmpWrappedUdpRecvFilter, IcmpWrappedUdpRole, IcmpWrappedUdpSpec, ReceivedIcmpWrappedUdp, SynHideMarkerKind,
@@ -38,15 +50,13 @@ pub use raw_packet::{
     send_ip_fragmented_tcp, send_ip_fragmented_udp, send_multi_disorder_tcp, send_ordered_tcp_segments,
     send_seqovl_tcp,
 };
-pub use socket_options::{
-    attach_drop_sack, attach_strip_timestamps, bind_udp_low_port, detach_drop_sack, enable_tcp_fastopen_connect,
-    get_rcvbuf, get_tcp_window_clamp, original_dst, set_rcvbuf, set_tcp_md5sig, set_tcp_window_clamp, wait_tcp_stage,
-};
-pub use tcp_info::{
-    tcp_ack_progress, tcp_activation_state, tcp_round_trip_time_ms, tcp_segment_hint, tcp_total_retransmissions,
-};
 pub use tcp_repair::swap_replacement_fd;
-pub use ttl::{enable_recv_ttl, read_chunk_with_ttl, try_set_stream_ttl_with_outcome};
+
+#[cfg(all(not(feature = "privileged-packets"), any(target_os = "linux", target_os = "android")))]
+pub fn set_tcp_md5sig(_stream: &std::net::TcpStream, _key_len: u16) -> io::Result<()> {
+    unsupported()
+}
+
 pub use types::{
     FakeTcpOptions, IpFragmentationCapabilities, OrderedTcpSegment, TcpAckProgress, TcpActivationState,
     TcpFlagOverrides, TcpPayloadSegment, TcpSendProgressError, TcpStageWait,

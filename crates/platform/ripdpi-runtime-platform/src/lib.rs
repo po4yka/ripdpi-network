@@ -62,6 +62,8 @@ pub mod root_helper_client;
 // Privileged-ops value types reused across this crate's modules. Re-exported
 // at `pub(crate)` only — the public surface exposes them through the
 // modules (`raw_packet`, `tcp`) that actually use them.
+#[cfg(any(test, target_os = "linux", target_os = "android"))]
+pub(crate) use ripdpi_privileged_ops::IpFragmentationCapabilities;
 pub(crate) use ripdpi_privileged_ops::{
-    FakeTcpOptions, IpFragmentationCapabilities, OrderedTcpSegment, TcpFlagOverrides, TcpPayloadSegment, TcpStageWait,
+    FakeTcpOptions, OrderedTcpSegment, TcpFlagOverrides, TcpPayloadSegment, TcpStageWait,
 };

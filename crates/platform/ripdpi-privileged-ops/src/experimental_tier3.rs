@@ -112,85 +112,83 @@ pub struct ReceivedIcmpWrappedUdp {
     pub xor_payload: bool,
 }
 
+#[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
+pub use linux::{recv_icmp_wrapped_udp, send_icmp_wrapped_udp};
+
+#[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
 pub fn send_syn_hide_tcp(
     spec: SynHideTcpSpec,
     protect: impl FnOnce(BorrowedFd<'_>) -> io::Result<()>,
 ) -> io::Result<()> {
-    #[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
-    {
-        linux::send_syn_hide_tcp(&spec, protect)
-    }
-
-    #[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
-    {
-        let _ = (spec, protect);
-        Err(io::Error::from(io::ErrorKind::Unsupported))
-    }
+    linux::send_syn_hide_tcp(&spec, protect)
 }
 
-pub fn send_icmp_wrapped_udp(
-    spec: &IcmpWrappedUdpSpec,
-    protect: impl FnOnce(BorrowedFd<'_>) -> io::Result<()>,
-) -> io::Result<()> {
-    #[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
-    {
-        linux::send_icmp_wrapped_udp(spec, protect)
-    }
-
-    #[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
-    {
-        let _ = (spec, protect);
-        Err(io::Error::from(io::ErrorKind::Unsupported))
-    }
-}
-
+#[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
 pub fn send_raw_ip_packet(
     target: SocketAddr,
     packet: &[u8],
     protect: impl FnOnce(BorrowedFd<'_>) -> io::Result<()>,
 ) -> io::Result<()> {
-    #[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
-    {
-        linux::send_ip_packet(target, packet, protect)
-    }
-
-    #[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
-    {
-        let _ = (target, packet, protect);
-        Err(io::Error::from(io::ErrorKind::Unsupported))
-    }
+    linux::send_ip_packet(target, packet, protect)
 }
 
+#[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
 pub fn inherit_raw_route_mark(
     socket: BorrowedFd<'_>,
     route_source: BorrowedFd<'_>,
     require_mark: bool,
 ) -> io::Result<()> {
-    #[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
-    {
-        crate::linux::inherit_route_mark(socket, route_source, require_mark)
-    }
-
-    #[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
-    {
-        let _ = (socket, route_source, require_mark);
-        Err(io::Error::from(io::ErrorKind::Unsupported))
-    }
+    crate::linux::inherit_route_mark(socket, route_source, require_mark)
 }
 
-pub fn recv_icmp_wrapped_udp(
-    filter: IcmpWrappedUdpRecvFilter,
-    protect_path: Option<&str>,
-) -> io::Result<ReceivedIcmpWrappedUdp> {
-    #[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
-    {
-        linux::recv_icmp_wrapped_udp(filter, protect_path)
+#[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
+pub use unavailable::{
+    inherit_raw_route_mark, recv_icmp_wrapped_udp, send_icmp_wrapped_udp, send_raw_ip_packet, send_syn_hide_tcp,
+};
+
+#[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
+mod unavailable {
+    use super::*;
+
+    fn unsupported<T>() -> io::Result<T> {
+        Err(io::ErrorKind::Unsupported.into())
     }
 
-    #[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
-    {
-        let _ = (filter, protect_path);
-        Err(io::Error::from(io::ErrorKind::Unsupported))
+    pub fn send_syn_hide_tcp(
+        _spec: SynHideTcpSpec,
+        _protect: impl FnOnce(BorrowedFd<'_>) -> io::Result<()>,
+    ) -> io::Result<()> {
+        unsupported()
+    }
+
+    pub fn send_icmp_wrapped_udp(
+        _spec: &IcmpWrappedUdpSpec,
+        _protect: impl FnOnce(BorrowedFd<'_>) -> io::Result<()>,
+    ) -> io::Result<()> {
+        unsupported()
+    }
+
+    pub fn send_raw_ip_packet(
+        _target: SocketAddr,
+        _packet: &[u8],
+        _protect: impl FnOnce(BorrowedFd<'_>) -> io::Result<()>,
+    ) -> io::Result<()> {
+        unsupported()
+    }
+
+    pub fn inherit_raw_route_mark(
+        _socket: BorrowedFd<'_>,
+        _route_source: BorrowedFd<'_>,
+        _require_mark: bool,
+    ) -> io::Result<()> {
+        unsupported()
+    }
+
+    pub fn recv_icmp_wrapped_udp(
+        _filter: IcmpWrappedUdpRecvFilter,
+        _protect_path: Option<&str>,
+    ) -> io::Result<ReceivedIcmpWrappedUdp> {
+        unsupported()
     }
 }
 

@@ -22,3 +22,8 @@ pub use fake_tcp::send_fake_tcp;
 pub use flagged_payload::{send_flagged_tcp_payload, send_flagged_tcp_payload_reserved};
 pub use ordered_segments::{send_ordered_tcp_segments, send_ordered_tcp_segments_reserved};
 pub use seqovl::{send_seqovl_tcp, send_seqovl_tcp_reserved};
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn unsupported_platform() -> std::io::Result<()> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "only supported on Linux/Android"))
+}

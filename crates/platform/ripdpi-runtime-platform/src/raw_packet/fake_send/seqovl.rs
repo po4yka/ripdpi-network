@@ -52,7 +52,7 @@ pub fn send_seqovl_tcp_reserved(
     _flags: TcpFlagOverrides,
     _ipv4_identification: Option<u16>,
 ) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"))
+    super::super::unavailable()
 }
 
 #[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
@@ -90,5 +90,5 @@ pub fn send_seqovl_tcp(
     _flags: TcpFlagOverrides,
     _ip_id_mode: Option<IpIdMode>,
 ) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"))
+    super::super::unavailable()
 }

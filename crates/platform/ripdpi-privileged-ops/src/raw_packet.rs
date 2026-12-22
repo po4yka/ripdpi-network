@@ -5,6 +5,11 @@ use crate::types::{
     FakeTcpOptions, IpFragmentationCapabilities, OrderedTcpSegment, TcpFlagOverrides, TcpPayloadSegment, TcpStageWait,
 };
 
+#[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
+fn unsupported_before_send() -> io::Result<()> {
+    crate::unsupported().map_err(|error| crate::fragmentation::fragment_send_error(error, false))
+}
+
 #[allow(clippy::too_many_arguments)]
 #[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
 pub fn send_fake_rst(
@@ -27,7 +32,7 @@ pub fn send_fake_rst(
     _flags: TcpFlagOverrides,
     _ipv4_identification: Option<u16>,
 ) -> io::Result<()> {
-    crate::unsupported().map_err(|error| crate::fragmentation::fragment_send_error(error, false))
+    unsupported_before_send()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -276,7 +281,7 @@ pub fn send_ip_fragmented_tcp(
     _flags: TcpFlagOverrides,
     _ipv4_identification: Option<u16>,
 ) -> io::Result<()> {
-    crate::unsupported().map_err(|error| crate::fragmentation::fragment_send_error(error, false))
+    unsupported_before_send()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -319,7 +324,7 @@ pub fn send_ip_fragmented_udp(
     _ipv6_ext: ripdpi_ipfrag::Ipv6ExtHeaders,
     _ipv4_identification: Option<u16>,
 ) -> io::Result<()> {
-    crate::unsupported().map_err(|error| crate::fragmentation::fragment_send_error(error, false))
+    unsupported_before_send()
 }
 
 #[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]

@@ -58,7 +58,7 @@ pub fn send_fake_tcp(
     _ip_id_mode: Option<IpIdMode>,
     _wait: TcpStageWait,
 ) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "only supported on Linux/Android"))
+    super::unsupported_platform()
 }
 
 #[cfg(all(test, not(feature = "privileged-packets"), any(target_os = "linux", target_os = "android")))]

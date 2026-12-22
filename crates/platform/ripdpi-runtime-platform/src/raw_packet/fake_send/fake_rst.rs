@@ -29,7 +29,7 @@ pub fn send_fake_rst_reserved(
     _flags: TcpFlagOverrides,
     _ipv4_identification: Option<u16>,
 ) -> io::Result<()> {
-    ripdpi_privileged_ops::send_fake_rst(_stream, _default_ttl, _protect_path, _flags, _ipv4_identification)
+    super::super::unavailable_before_send()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -59,5 +59,5 @@ pub fn send_fake_rst(
     _flags: TcpFlagOverrides,
     _ip_id_mode: Option<IpIdMode>,
 ) -> io::Result<()> {
-    send_fake_rst_reserved(_stream, _default_ttl, _protect_path, _flags, None)
+    super::super::unavailable_before_send()
 }

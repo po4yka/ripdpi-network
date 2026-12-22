@@ -75,7 +75,7 @@ pub fn send_ip_fragmented_udp_reserved(
     _ipv6_ext: ripdpi_ipfrag::Ipv6ExtHeaders,
     _ipv4_identification: Option<u16>,
 ) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"))
+    super::super::unavailable()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -118,5 +118,5 @@ pub fn send_ip_fragmented_udp(
     _ipv6_ext: ripdpi_ipfrag::Ipv6ExtHeaders,
     _ip_id_mode: Option<IpIdMode>,
 ) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"))
+    super::super::unavailable()
 }

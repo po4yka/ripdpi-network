@@ -93,13 +93,7 @@ pub fn send_ip_fragmented_tcp_reserved(
     _flags: TcpFlagOverrides,
     _ipv4_identification: Option<u16>,
 ) -> io::Result<()> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        ripdpi_privileged_ops::IpFragmentSendError {
-            source: io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"),
-            payload_commit_uncertain: false,
-        },
-    ))
+    super::super::unavailable_before_send()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -142,11 +136,5 @@ pub fn send_ip_fragmented_tcp(
     _flags: TcpFlagOverrides,
     _ip_id_mode: Option<IpIdMode>,
 ) -> io::Result<()> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        ripdpi_privileged_ops::IpFragmentSendError {
-            source: io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"),
-            payload_commit_uncertain: false,
-        },
-    ))
+    super::super::unavailable_before_send()
 }

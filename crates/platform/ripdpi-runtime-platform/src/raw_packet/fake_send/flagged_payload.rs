@@ -45,7 +45,7 @@ pub fn send_flagged_tcp_payload_reserved(
     _flags: TcpFlagOverrides,
     _ipv4_identification: Option<u16>,
 ) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "only supported on Linux/Android"))
+    super::unsupported_platform()
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -78,5 +78,5 @@ pub fn send_flagged_tcp_payload(
     _flags: TcpFlagOverrides,
     _ip_id_mode: Option<IpIdMode>,
 ) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "only supported on Linux/Android"))
+    super::unsupported_platform()
 }

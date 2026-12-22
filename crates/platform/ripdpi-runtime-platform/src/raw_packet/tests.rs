@@ -149,3 +149,48 @@ fn packet_capabilities_are_unavailable_without_the_feature() {
     assert!(!capabilities.tcp_repair);
     assert!(!crate::tcp::seqovl_supported());
 }
+
+#[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
+#[test]
+fn unsupported_tcp_operations_fail_before_sending() {
+    use std::io::ErrorKind;
+    use std::net::{TcpListener, TcpStream};
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("loopback listener");
+    let stream = TcpStream::connect(listener.local_addr().expect("listener address")).expect("loopback stream");
+    let (peer, _) = listener.accept().expect("peer");
+    peer.set_nonblocking(true).expect("nonblocking");
+    let flags = super::TcpFlagOverrides::default();
+    for result in [
+        super::send_fake_rst(&stream, 64, None, flags, None),
+        super::send_fake_rst_reserved(&stream, 64, None, flags, Some(1)),
+        super::send_ip_fragmented_tcp(
+            &stream,
+            b"original payload",
+            8,
+            64,
+            None,
+            false,
+            ripdpi_ipfrag::Ipv6ExtHeaders::default(),
+            flags,
+            None,
+        ),
+        super::send_ip_fragmented_tcp_reserved(
+            &stream,
+            b"original payload",
+            8,
+            64,
+            None,
+            false,
+            ripdpi_ipfrag::Ipv6ExtHeaders::default(),
+            flags,
+            Some(1),
+        ),
+    ] {
+        let error = result.expect_err("unsupported TCP operation");
+        assert_eq!(error.kind(), ErrorKind::Unsupported);
+        let phase = error.get_ref().and_then(|e| e.downcast_ref::<super::IpFragmentSendError>()).expect("send phase");
+        assert!(!phase.payload_commit_uncertain);
+        assert_eq!(peer.peek(&mut [0]).expect_err("no data or reset").kind(), ErrorKind::WouldBlock);
+    }
+}

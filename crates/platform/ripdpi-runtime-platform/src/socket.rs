@@ -1,20 +1,12 @@
-//! Public facade — socket-level option syscalls.
-//!
-//! Aggregates the `socket_options`, `bpf_timestamp`, and `original_destination`
-//! OS-primitive adapter modules. Every entry point is a thin `#[cfg]`-split
-//! wrapper over `ripdpi-privileged-ops` with a non-Linux fallback — no
-//! root-helper dispatch.
+//! Socket readiness and options. The syscall owner selects the platform fallback.
 
-mod bpf_timestamp;
-mod original_destination;
 mod readiness;
 mod socket_options;
 
-pub use self::bpf_timestamp::attach_strip_timestamps;
-pub use self::original_destination::original_dst;
 pub use self::readiness::{Interest, PollFd, poll, set_nonblocking};
-pub use self::socket_options::{
-    attach_drop_sack, bind_udp_low_port, detach_drop_sack, enable_tcp_fastopen_connect, peek, set_rcvbuf,
-    set_tcp_md5sig, set_tcp_window_clamp, tcp_fastopen_connect_active, wait_tcp_stage,
+pub use self::socket_options::{peek, set_rcvbuf, set_tcp_window_clamp, tcp_fastopen_connect_active};
+pub use ripdpi_privileged_ops::{
+    attach_drop_sack, attach_strip_timestamps, bind_udp_low_port, detach_drop_sack, enable_tcp_fastopen_connect,
+    original_dst, set_tcp_md5sig, wait_tcp_stage,
 };
 pub use ripdpi_socket_errors::OsError;

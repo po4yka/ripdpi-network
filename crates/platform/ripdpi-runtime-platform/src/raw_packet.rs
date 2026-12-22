@@ -28,3 +28,19 @@ pub use ripdpi_privileged_ops::{
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
+fn unavailable_error() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::Unsupported, "operation is unavailable on this build or platform")
+}
+
+#[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
+fn unavailable<T>() -> std::io::Result<T> {
+    Err(unavailable_error())
+}
+
+#[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
+fn unavailable_before_send() -> std::io::Result<()> {
+    let source = unavailable_error();
+    Err(std::io::Error::new(source.kind(), IpFragmentSendError { source, payload_commit_uncertain: false }))
+}

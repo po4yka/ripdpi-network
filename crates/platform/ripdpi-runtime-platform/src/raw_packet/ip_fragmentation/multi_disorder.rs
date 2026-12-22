@@ -91,7 +91,7 @@ pub fn send_multi_disorder_tcp_reserved(
     _flags: TcpFlagOverrides,
     _ipv4_identifications: &[u16],
 ) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"))
+    super::super::unavailable()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -134,5 +134,5 @@ pub fn send_multi_disorder_tcp(
     _flags: TcpFlagOverrides,
     _ip_id_mode: Option<IpIdMode>,
 ) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"))
+    super::super::unavailable()
 }

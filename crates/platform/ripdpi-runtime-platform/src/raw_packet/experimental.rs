@@ -37,7 +37,7 @@ pub fn send_syn_hide_tcp(spec: SynHideTcpSpec, protect_path: Option<&str>) -> io
     #[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
     {
         let _ = (spec, protect_path);
-        Err(io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"))
+        super::unavailable()
     }
 }
 
@@ -57,7 +57,7 @@ pub fn send_icmp_wrapped_udp(spec: &IcmpWrappedUdpSpec, protect_path: Option<&st
     #[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
     {
         let _ = (spec, protect_path);
-        Err(io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"))
+        super::unavailable()
     }
 }
 
@@ -77,7 +77,7 @@ pub fn recv_icmp_wrapped_udp(
     #[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
     {
         let _ = (filter, protect_path);
-        Err(io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"))
+        super::unavailable()
     }
 }
 
@@ -94,7 +94,7 @@ pub fn send_raw_ip_packet(target: SocketAddr, packet: &[u8], protect_path: Optio
     #[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
     {
         let _ = (target, packet, protect_path);
-        Err(io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"))
+        super::unavailable()
     }
 }
 

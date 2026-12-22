@@ -6,11 +6,15 @@
 //! non-Linux targets report `IpFragmentationCapabilities::default()`. This
 //! module issues no `unsafe` of its own.
 
+#[cfg(any(target_os = "linux", target_os = "android"))]
 use std::io;
 
+#[cfg(any(target_os = "linux", target_os = "android"))]
 use crate::IpFragmentationCapabilities;
 #[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
 use crate::{root_helper, root_helper_client};
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+pub use ripdpi_privileged_ops::probe_ip_fragmentation_capabilities;
 
 #[cfg(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android")))]
 pub fn probe_ip_fragmentation_capabilities(protect_path: Option<&str>) -> io::Result<IpFragmentationCapabilities> {
@@ -23,7 +27,7 @@ pub fn probe_ip_fragmentation_capabilities(protect_path: Option<&str>) -> io::Re
     ripdpi_privileged_ops::probe_ip_fragmentation_capabilities(protect_path)
 }
 
-#[cfg(not(all(feature = "privileged-packets", any(target_os = "linux", target_os = "android"))))]
+#[cfg(all(not(feature = "privileged-packets"), any(target_os = "linux", target_os = "android")))]
 pub fn probe_ip_fragmentation_capabilities(_protect_path: Option<&str>) -> io::Result<IpFragmentationCapabilities> {
     Ok(IpFragmentationCapabilities::default())
 }

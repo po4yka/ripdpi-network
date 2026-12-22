@@ -87,7 +87,7 @@ pub fn send_ordered_tcp_segments_reserved(
     _ipv4_identifications: &[u16],
     _wait: TcpStageWait,
 ) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"))
+    super::super::unavailable()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -103,5 +103,5 @@ pub fn send_ordered_tcp_segments(
     _ip_id_mode: Option<IpIdMode>,
     _wait: TcpStageWait,
 ) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "operation is unavailable on this build or platform"))
+    super::super::unavailable()
 }
