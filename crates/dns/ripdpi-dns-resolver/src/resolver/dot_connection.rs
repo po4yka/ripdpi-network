@@ -237,7 +237,10 @@ struct WaiterGuard<'a> {
 impl Drop for WaiterGuard<'_> {
     fn drop(&mut self) {
         let mut waiters = self.connection.waiters();
-        if waiters.pending.remove(&self.id).is_some() {
+        // A delivered reply frees the ID, so the entry can already belong to another query,
+        // whose receiver is still open. The receiver of this query is dropped before the guard.
+        if waiters.pending.get(&self.id).is_some_and(oneshot::Sender::is_closed) {
+            waiters.pending.remove(&self.id);
             waiters.abandoned.insert(self.id);
         }
     }
