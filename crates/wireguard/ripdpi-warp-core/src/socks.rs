@@ -4,11 +4,13 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4};
 use std::sync::Arc;
 
 use bytes::Bytes;
+use subtle::ConstantTimeEq;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, Interest};
 use tokio::net::{TcpStream, UdpSocket, lookup_host};
 use tokio::time::Duration;
 
 use crate::allowed_ips::AllowedIps;
+use crate::config::LocalSocksAuth;
 use crate::ports::{PortForwardConfig, PortProtocol, UdpAssociationPool, VirtualPortPool};
 use crate::support::MAX_PACKET;
 use crate::virtual_iface::{Bus, Event};
@@ -38,12 +40,13 @@ const SOCKS_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Terminal runtime shutdown may abort this handler while dropping its sockets and pools.
 pub(crate) async fn handle_socks_client(
     mut client: TcpStream,
+    auth: Option<&LocalSocksAuth>,
     bus: Bus,
     tcp_pool: Arc<VirtualPortPool>,
     udp_pool: Arc<UdpAssociationPool>,
     allowed_ips: Arc<AllowedIps>,
 ) -> io::Result<()> {
-    let (command, target) = tokio::time::timeout(SOCKS_NEGOTIATION_TIMEOUT, negotiate(&mut client))
+    let (command, target) = tokio::time::timeout(SOCKS_NEGOTIATION_TIMEOUT, negotiate(&mut client, auth))
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "SOCKS negotiation timed out"))??;
     match command {
@@ -65,7 +68,7 @@ pub(crate) async fn handle_socks_client(
 /// # Cancel safety
 /// NOT cancel-safe: partial negotiation bytes can be consumed. The caller closes the
 /// stream on cancellation and never resumes negotiation on it.
-async fn negotiate(client: &mut TcpStream) -> io::Result<(u8, SocketAddr)> {
+async fn negotiate(client: &mut TcpStream, auth: Option<&LocalSocksAuth>) -> io::Result<(u8, SocketAddr)> {
     let mut greeting = [0u8; 2];
     client.read_exact(&mut greeting).await?;
     if greeting[0] != 0x05 {
@@ -74,12 +77,16 @@ async fn negotiate(client: &mut TcpStream) -> io::Result<(u8, SocketAddr)> {
     let methods_len = usize::from(greeting[1]);
     let mut methods = vec![0u8; methods_len];
     client.read_exact(&mut methods).await?;
-    if !methods.contains(&0x00) {
+    let required_method = if auth.is_some() { 0x02 } else { 0x00 };
+    if !methods.contains(&required_method) {
         // RFC 1928 section 3: no acceptable method.
         client.write_all(&[0x05, 0xFF]).await?;
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "SOCKS client offers no supported method"));
     }
-    client.write_all(&[0x05, 0x00]).await?;
+    client.write_all(&[0x05, required_method]).await?;
+    if let Some(auth) = auth {
+        verify_credentials(client, auth).await?;
+    }
 
     let mut request_header = [0u8; 4];
     client.read_exact(&mut request_header).await?;
@@ -88,6 +95,27 @@ async fn negotiate(client: &mut TcpStream) -> io::Result<(u8, SocketAddr)> {
     }
     let target = read_target(client, request_header[3]).await?;
     Ok((request_header[1], target))
+}
+
+/// RFC 1929 username/password sub-negotiation.
+///
+/// # Cancel safety
+/// NOT cancel-safe: partial credentials can be consumed. [`negotiate`] is the only caller,
+/// and its stream is closed on cancellation.
+async fn verify_credentials(client: &mut TcpStream, auth: &LocalSocksAuth) -> io::Result<()> {
+    if client.read_u8().await? != 0x01 {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "unsupported SOCKS username/password version"));
+    }
+    let mut username = vec![0u8; usize::from(client.read_u8().await?)];
+    client.read_exact(&mut username).await?;
+    let mut password = vec![0u8; usize::from(client.read_u8().await?)];
+    client.read_exact(&mut password).await?;
+    let accepted = username.ct_eq(auth.username.as_bytes()) & password.ct_eq(auth.password.0.as_bytes());
+    if bool::from(accepted) {
+        return client.write_all(&[0x01, 0x00]).await;
+    }
+    client.write_all(&[0x01, 0x01]).await?;
+    Err(io::Error::new(io::ErrorKind::PermissionDenied, "SOCKS client presented invalid credentials"))
 }
 
 /// # Cancel safety
@@ -409,9 +437,19 @@ pub(crate) fn ensure_loopback_socks_host(host: &str) -> io::Result<()> {
     }
 }
 
+/// Reject credentials that RFC 1929 cannot carry, or that an empty guess would match.
+pub(crate) fn ensure_usable_socks_auth(auth: Option<&LocalSocksAuth>) -> io::Result<()> {
+    let usable = |value: &str| (1..=255).contains(&value.len());
+    if auth.is_none_or(|auth| usable(&auth.username) && usable(&auth.password.0)) {
+        return Ok(());
+    }
+    Err(io::Error::new(io::ErrorKind::InvalidInput, "local SOCKS credentials must be 1 to 255 bytes"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::SecretString;
     use crate::virtual_iface::TcpCommand;
     use tokio::net::TcpListener;
     use tokio::time::{Duration, timeout};
@@ -553,6 +591,7 @@ mod tests {
             let policy = Arc::new(AllowedIps::parse(Some(&["192.0.2.0/24".into(), "2001:db8:1::/64".into()])).unwrap());
             let handler = handle_socks_client(
                 server,
+                None,
                 Bus::new(),
                 Arc::new(VirtualPortPool::new(PortProtocol::Tcp).unwrap()),
                 Arc::new(UdpAssociationPool::new()),
@@ -588,7 +627,7 @@ mod tests {
         client.write_all(&[0x05, 0x01, 0x02]).await.expect("greeting offering only username/password");
         let result = timeout(
             Duration::from_secs(2),
-            handle_socks_client(server, Bus::new(), pools.0, pools.1, Arc::new(AllowedIps::default())),
+            handle_socks_client(server, None, Bus::new(), pools.0, pools.1, Arc::new(AllowedIps::default())),
         )
         .await
         .expect("handler exits");
@@ -596,6 +635,86 @@ mod tests {
         let mut reply = [0u8; 2];
         client.read_exact(&mut reply).await.expect("method reply");
         assert_eq!(reply, [0x05, 0xFF]);
+    }
+
+    /// Run one client against a listener that requires `session` / `secret`. The client sends each
+    /// step only after the listener accepts the previous one, and ends with a CONNECT that AllowedIPs
+    /// denies. Returns everything the listener answered.
+    ///
+    /// # Cancel safety
+    /// cancel-safe: all sockets and pools are fresh and dropped on timeout.
+    async fn authenticated_exchange(greeting: &[u8], username: &str, password: &str) -> (Vec<u8>, io::Error) {
+        let (mut client, server) = socks_pair().await;
+        let auth = LocalSocksAuth { username: "session".into(), password: SecretString("secret".into()) };
+        let policy = Arc::new(AllowedIps::parse(Some(&["192.0.2.0/24".into()])).expect("policy"));
+        let mut credentials = vec![0x01, username.len() as u8];
+        credentials.extend(username.as_bytes());
+        credentials.push(password.len() as u8);
+        credentials.extend(password.as_bytes());
+        let connect = [0x05, 0x01, 0x00, 0x01, 198, 51, 100, 1, 0x01, 0xBB];
+        let handler = handle_socks_client(
+            server,
+            Some(&auth),
+            Bus::new(),
+            Arc::new(VirtualPortPool::new(PortProtocol::Tcp).expect("TCP port entropy")),
+            Arc::new(UdpAssociationPool::new()),
+            policy,
+        );
+        let exchange = async {
+            let mut answered = Vec::new();
+            for (step, accepted) in
+                [(greeting, Some([0x05, 0x02])), (&credentials, Some([0x01, 0x00])), (&connect, None)]
+            {
+                client.write_all(step).await.expect("client bytes");
+                let Some(accepted) = accepted else { break };
+                let mut answer = [0u8; 2];
+                client.read_exact(&mut answer).await.expect("listener answer");
+                answered.extend(answer);
+                if answer != accepted {
+                    break;
+                }
+            }
+            client.read_to_end(&mut answered).await.expect("listener closes");
+            answered
+        };
+        let (result, answered) =
+            timeout(Duration::from_secs(2), async { tokio::join!(handler, exchange) }).await.expect("handler exits");
+        (answered, result.expect_err("no exchange here opens a connection"))
+    }
+
+    /// # Cancel safety
+    /// cancel-safe: the helper owns fresh sockets and pools.
+    #[tokio::test]
+    async fn listener_with_credentials_serves_only_clients_that_present_them() {
+        let offers_both = [0x05, 0x02, 0x00, 0x02];
+        let (answered, _) = authenticated_exchange(&offers_both, "session", "secret").await;
+        let ruleset_denial = [0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0];
+        assert_eq!(answered[..4], [0x05, 0x02, 0x01, 0x00]);
+        assert_eq!(answered[4..], ruleset_denial, "accepted credentials reach the CONNECT policy");
+
+        for (username, password) in [("session", "wrong"), ("wrong", "secret"), ("session", ""), ("", "")] {
+            let (answered, error) = authenticated_exchange(&offers_both, username, password).await;
+            assert_eq!(answered, [0x05, 0x02, 0x01, 0x01], "{username:?}/{password:?}");
+            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        }
+
+        let (answered, error) = authenticated_exchange(&[0x05, 0x01, 0x00], "session", "secret").await;
+        assert_eq!(answered, [0x05, 0xFF], "no-auth must not be accepted when credentials are set");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    #[test]
+    fn unusable_credentials_are_rejected_before_the_listener_opens() {
+        let auth = |username: &str, password: &str| LocalSocksAuth {
+            username: username.into(),
+            password: SecretString(password.into()),
+        };
+        assert!(ensure_usable_socks_auth(None).is_ok());
+        assert!(ensure_usable_socks_auth(Some(&auth("session", "secret"))).is_ok());
+        for bad in [auth("", "secret"), auth("session", ""), auth(&"u".repeat(256), "secret")] {
+            assert!(ensure_usable_socks_auth(Some(&bad)).is_err());
+        }
+        assert!(!format!("{:?}", auth("session", "secret")).contains("secret"));
     }
 
     /// # Cancel safety
@@ -610,7 +729,7 @@ mod tests {
         client.write_all(&[0x05]).await.expect("half a greeting");
         let result = timeout(
             Duration::from_secs(2),
-            handle_socks_client(server, Bus::new(), pools.0, pools.1, Arc::new(AllowedIps::default())),
+            handle_socks_client(server, None, Bus::new(), pools.0, pools.1, Arc::new(AllowedIps::default())),
         )
         .await
         .expect("a stalled greeting must not pin the handler");

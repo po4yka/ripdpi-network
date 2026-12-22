@@ -185,6 +185,7 @@ impl WarpRuntime {
         let tcp_pool = Arc::new(VirtualPortPool::new(PortProtocol::Tcp)?);
         let udp_pool = Arc::new(UdpAssociationPool::new());
         crate::socks::ensure_loopback_socks_host(&self.config.local_socks_host)?;
+        crate::socks::ensure_usable_socks_auth(self.config.local_socks_auth.as_ref())?;
         let bind_addr = format!("{}:{}", self.config.local_socks_host, self.config.local_socks_port);
         let listener = TcpListener::bind(&bind_addr).await?;
         let bind_addr = listener.local_addr()?.to_string();
@@ -280,6 +281,7 @@ impl WarpRuntime {
                     clients.spawn(async move {
                         match handle_socks_client(
                             stream,
+                            runtime.config.local_socks_auth.as_ref(),
                             bus,
                             tcp_pool,
                             udp_pool,
@@ -463,6 +465,7 @@ mod tests {
             mtu: 1280,
             local_socks_host: "127.0.0.1".to_string(),
             local_socks_port: 11_080,
+            local_socks_auth: None,
             amnezia: WarpAmneziaConfig::default(),
             socket_protection: crate::config::WarpSocketProtection::default(),
         }

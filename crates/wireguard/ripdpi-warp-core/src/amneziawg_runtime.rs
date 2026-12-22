@@ -203,6 +203,9 @@ pub struct AmneziaWgProfileConfig {
     pub local_socks_host: String,
     /// Loopback SOCKS5 bind port.
     pub local_socks_port: i32,
+    /// When set, the SOCKS listener serves only clients that present these credentials.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_socks_auth: Option<crate::config::LocalSocksAuth>,
 }
 
 impl std::fmt::Debug for AmneziaWgProfileConfig {
@@ -217,6 +220,7 @@ impl std::fmt::Debug for AmneziaWgProfileConfig {
             .field("carrier", &self.carrier)
             .field("mtu", &self.mtu)
             .field("local_socks_port", &self.local_socks_port)
+            .field("local_socks_auth", &self.local_socks_auth)
             .finish_non_exhaustive()
     }
 }
@@ -559,6 +563,7 @@ impl AmneziaWgRuntime {
         let tcp_pool = Arc::new(VirtualPortPool::new(PortProtocol::Tcp)?);
         let udp_pool = Arc::new(UdpAssociationPool::new());
         crate::socks::ensure_loopback_socks_host(&self.config.local_socks_host)?;
+        crate::socks::ensure_usable_socks_auth(self.config.local_socks_auth.as_ref())?;
         let bind_addr = format!("{}:{}", self.config.local_socks_host, self.config.local_socks_port);
         let listener = TcpListener::bind(&bind_addr).await?;
         let bind_addr = listener.local_addr()?.to_string();
@@ -632,7 +637,10 @@ impl AmneziaWgRuntime {
                     let udp_pool = Arc::clone(&udp_pool);
                     let allowed_ips = Arc::clone(&allowed_ips);
                     clients.spawn(async move {
-                        if let Err(error) = handle_socks_client(stream, bus, tcp_pool, udp_pool, allowed_ips).await {
+                        let auth = runtime.config.local_socks_auth.as_ref();
+                        if let Err(error) =
+                            handle_socks_client(stream, auth, bus, tcp_pool, udp_pool, allowed_ips).await
+                        {
                             *runtime.last_error.lock().expect("last error") = Some(error.to_string());
                         }
                         runtime.active_sessions.fetch_sub(1, Ordering::SeqCst);
