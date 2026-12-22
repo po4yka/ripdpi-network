@@ -363,8 +363,10 @@ async fn read_frame(stream: &mut tokio_rustls::server::TlsStream<TcpStream>) -> 
     Ok(FixtureFrame { command: header[0], stream_id, data })
 }
 
+/// # Cancel safety
+/// NOT cancel-safe. Drop the connection if a frame is only partly written.
 async fn write_frame(
-    stream: &mut tokio_rustls::server::TlsStream<TcpStream>,
+    stream: &mut (impl tokio::io::AsyncWrite + Unpin),
     command: u8,
     stream_id: u32,
     data: &[u8],
@@ -376,7 +378,8 @@ async fn write_frame(
     frame.extend_from_slice(&stream_id.to_be_bytes());
     frame.extend_from_slice(&data_len.to_be_bytes());
     frame.extend_from_slice(data);
-    stream.write_all(&frame).await
+    stream.write_all(&frame).await?;
+    stream.flush().await
 }
 
 async fn observe_heart_response_before_close(
@@ -459,4 +462,13 @@ fn read_exact<'a>(data: &'a [u8], cursor: &mut usize, len: usize) -> io::Result<
 
 fn to_io(error: impl std::fmt::Display) -> io::Error {
     io::Error::other(error.to_string())
+}
+
+/// # Cancel safety
+/// Cancelling this test discards its private buffer.
+#[tokio::test]
+async fn echo_frame_reaches_the_transport_before_the_next_request() {
+    let mut wire = tokio::io::BufWriter::new(Vec::<u8>::new());
+    write_frame(&mut wire, CMD_PSH, 1, b"ok").await.expect("echo");
+    assert_eq!(wire.get_ref().as_slice(), b"\x02\x00\x00\x00\x01\x00\x02ok");
 }
