@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::constants::{WARP_ENDPOINT_SELECTION_AUTOMATIC, WARP_ROUTE_MODE_OFF};
+use super::relay::LocalSocksSecret;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -102,6 +103,14 @@ fn default_warp_persistent_keepalive() -> u16 {
     25
 }
 
+/// RFC 1929 credentials of the WARP or AmneziaWG runtime's loopback listener.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProxyUiWarpSocksAuth {
+    pub username: String,
+    pub password: LocalSocksSecret,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProxyUiWarpConfig {
@@ -131,6 +140,10 @@ pub struct ProxyUiWarpConfig {
     pub local_socks_host: String,
     #[serde(default = "default_warp_local_socks_port")]
     pub local_socks_port: i32,
+    /// Absent for a listener without auth. Input only: reports serialize this config, and the
+    /// session secret must not reach them.
+    #[serde(default, skip_serializing)]
+    pub local_socks_auth: Option<ProxyUiWarpSocksAuth>,
 }
 
 impl Default for ProxyUiWarpConfig {
@@ -149,6 +162,7 @@ impl Default for ProxyUiWarpConfig {
             amnezia: ProxyUiWarpAmneziaConfig::default(),
             local_socks_host: default_warp_local_socks_host(),
             local_socks_port: default_warp_local_socks_port(),
+            local_socks_auth: None,
         }
     }
 }

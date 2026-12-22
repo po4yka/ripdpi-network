@@ -1,6 +1,6 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
-use ripdpi_config::{DesyncGroup, UpstreamSocksConfig};
+use ripdpi_config::{DesyncGroup, UpstreamSocksAuth, UpstreamSocksConfig};
 
 use crate::types::{ProxyConfigError, ProxyUiWarpConfig, WARP_ROUTE_MODE_RULES};
 
@@ -17,6 +17,25 @@ const WARP_CONTROL_PLANE_HOSTS: &[&str] = &[
     "pkg.cloudflareclient.com",
     "consumer-masque.cloudflareclient.com",
 ];
+
+/// The runtime's loopback listener with the credentials it requires.
+fn local_upstream(warp: &ProxyUiWarpConfig) -> Result<UpstreamSocksConfig, ProxyConfigError> {
+    let local_socks_ip = warp.local_socks_host.trim().parse::<IpAddr>().unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let local_socks_port = u16::try_from(warp.local_socks_port)
+        .map_err(|_| ProxyConfigError::InvalidConfig("Invalid warp.localSocksPort".to_string()))?;
+    if local_socks_port == 0 {
+        return Err(ProxyConfigError::InvalidConfig("Invalid warp.localSocksPort".to_string()));
+    }
+    let auth = warp.local_socks_auth.as_ref().map(|auth| {
+        // RFC 1929 carries each field behind a one-byte length.
+        let valid = |value: &str| (1..=255).contains(&value.len());
+        if !valid(&auth.username) || !valid(&auth.password.0) {
+            return Err(ProxyConfigError::InvalidConfig("Invalid warp.localSocksAuth".to_string()));
+        }
+        Ok(UpstreamSocksAuth { username: auth.username.clone(), password: auth.password.0.clone() })
+    });
+    Ok(UpstreamSocksConfig { addr: SocketAddr::new(local_socks_ip, local_socks_port), auth: auth.transpose()? })
+}
 
 pub(crate) fn append_control_plane_group(
     groups: &mut Vec<DesyncGroup>,
@@ -41,12 +60,7 @@ pub(crate) fn append_routed_group(
         return Ok(());
     }
 
-    let local_socks_ip = warp.local_socks_host.trim().parse::<IpAddr>().unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
-    let local_socks_port = u16::try_from(warp.local_socks_port)
-        .map_err(|_| ProxyConfigError::InvalidConfig("Invalid warp.localSocksPort".to_string()))?;
-    if local_socks_port == 0 {
-        return Err(ProxyConfigError::InvalidConfig("Invalid warp.localSocksPort".to_string()));
-    }
+    let upstream = local_upstream(warp)?;
 
     let route_all_hosts = warp.route_hosts.trim() == AMNEZIAWG_ALL_TRAFFIC_ROUTE_HOSTS;
     let route_hosts = if route_all_hosts { Vec::new() } else { parse_hosts(Some(warp.route_hosts.as_str()))? };
@@ -56,8 +70,7 @@ pub(crate) fn append_routed_group(
 
     let mut warp_group = DesyncGroup::new(groups.len());
     warp_group.matches.filters.hosts = route_hosts;
-    warp_group.policy.ext_socks =
-        Some(UpstreamSocksConfig { addr: SocketAddr::new(local_socks_ip, local_socks_port), auth: None });
+    warp_group.policy.ext_socks = Some(upstream);
     warp_group.policy.label = "warp_routed".to_string();
     groups.push(warp_group);
     Ok(())
@@ -74,13 +87,7 @@ pub(crate) fn attach_all_traffic_upstream(
         return Ok(());
     }
 
-    let local_socks_ip = warp.local_socks_host.trim().parse::<IpAddr>().unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
-    let local_socks_port = u16::try_from(warp.local_socks_port)
-        .map_err(|_| ProxyConfigError::InvalidConfig("Invalid warp.localSocksPort".to_string()))?;
-    if local_socks_port == 0 {
-        return Err(ProxyConfigError::InvalidConfig("Invalid warp.localSocksPort".to_string()));
-    }
-    let upstream = UpstreamSocksConfig { addr: SocketAddr::new(local_socks_ip, local_socks_port), auth: None };
+    let upstream = local_upstream(warp)?;
 
     for group in groups {
         group.policy.ext_socks = Some(upstream.clone());
@@ -150,6 +157,30 @@ mod resolver_tests {
                 resolver_authority(&ProxyUiWarpConfig { awg_dns_servers: vec![address.into()], ..active() }).is_err()
             );
         }
+    }
+
+    #[test]
+    fn listener_credentials_reach_both_upstream_shapes_and_never_serialize() {
+        let with_username = |username: &str| {
+            let auth = serde_json::json!({"username": username, "password": "session-secret"});
+            ProxyUiWarpConfig { local_socks_auth: serde_json::from_value(auth).unwrap(), ..active() }
+        };
+        let expected = UpstreamSocksAuth { username: "session".into(), password: "session-secret".into() };
+
+        let all = with_username("session");
+        let mut groups = vec![DesyncGroup::new(0)];
+        attach_all_traffic_upstream(&mut groups, &all).unwrap();
+        append_routed_group(&mut groups, &ProxyUiWarpConfig { route_hosts: "example.org".into(), ..all.clone() })
+            .unwrap();
+        assert_eq!(groups.len(), 2);
+        for group in &groups {
+            assert_eq!(group.policy.ext_socks.as_ref().unwrap().auth.as_ref(), Some(&expected));
+        }
+
+        assert!(serde_json::to_value(&all).unwrap().get("localSocksAuth").is_none());
+        assert!(!format!("{all:?}").contains("session-secret"));
+
+        assert!(attach_all_traffic_upstream(&mut groups, &with_username("")).is_err());
     }
 
     #[test]

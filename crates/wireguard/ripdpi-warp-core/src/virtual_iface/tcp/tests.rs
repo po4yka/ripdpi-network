@@ -346,6 +346,7 @@ async fn stalled_upload(close_grace: Duration, peer_timeout: Duration) -> Stalle
     let mut client = client.expect("client");
     let handler = tokio::spawn(crate::socks::handle_socks_client(
         server.expect("server").0,
+        None,
         bus.clone(),
         Arc::new(VirtualPortPool::new(PortProtocol::Tcp).expect("TCP pool")),
         Arc::new(crate::ports::UdpAssociationPool::new()),
@@ -514,6 +515,7 @@ async fn socks_connect_request(close_grace: Duration) -> SocksSession {
     let pool = Arc::new(VirtualPortPool::new(PortProtocol::Tcp).expect("TCP pool"));
     let handler = tokio::spawn(crate::socks::handle_socks_client(
         server.expect("server").0,
+        None,
         bus.clone(),
         Arc::clone(&pool),
         Arc::new(crate::ports::UdpAssociationPool::new()),

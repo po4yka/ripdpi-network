@@ -62,6 +62,9 @@ pub struct ResolvedWarpRuntimeConfig {
     pub amnezia: WarpAmneziaConfig,
     pub local_socks_host: String,
     pub local_socks_port: i32,
+    /// When set, the SOCKS listener serves only clients that present these credentials.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_socks_auth: Option<LocalSocksAuth>,
     pub mtu: i32,
     /// Omitted policies fail closed; callers must explicitly select inactive operation.
     #[serde(default)]
@@ -95,6 +98,7 @@ impl std::fmt::Debug for ResolvedWarpRuntimeConfig {
             .field("amnezia", &self.amnezia)
             .field("local_socks_host", &self.local_socks_host)
             .field("local_socks_port", &self.local_socks_port)
+            .field("local_socks_auth", &self.local_socks_auth)
             .field("mtu", &self.mtu)
             .finish()
     }
@@ -126,6 +130,15 @@ impl std::fmt::Debug for SecretString {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(if self.0.is_empty() { "\"\"" } else { "<redacted>" })
     }
+}
+
+/// RFC 1929 username/password of the runtime's loopback SOCKS listener. Android loopback is
+/// reachable by every installed app, so the app issues a fresh pair per runtime session.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalSocksAuth {
+    pub username: String,
+    pub password: SecretString,
 }
 
 /// AmneziaWG 3.x `[Interface]` keys. Empty strings and `false` mean "not set",
@@ -684,6 +697,7 @@ mod tests {
             amnezia: sample_amnezia(),
             local_socks_host: "127.0.0.1".to_owned(),
             local_socks_port: 1080,
+            local_socks_auth: None,
             mtu: 1280,
             socket_protection: WarpSocketProtection::default(),
         }

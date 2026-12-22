@@ -318,6 +318,7 @@ async fn standalone_profile_exchanges_tcp_and_udp_with_independent_awg_peer() ->
         mtu: std::env::var("RIPDPI_AWG_INTEROP_MTU")?.parse()?,
         local_socks_host: "127.0.0.1".into(),
         local_socks_port: 0,
+        local_socks_auth: None,
         amnezia: profile_obfuscation(&std::env::var("RIPDPI_AWG_PROFILE").unwrap_or_default())?,
         ..Default::default()
     };
