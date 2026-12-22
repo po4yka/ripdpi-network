@@ -7,7 +7,7 @@ mod tests;
 mod types;
 mod util;
 
-pub use quality_sink::{CompositeProxyTelemetrySink, serialize_proxy_telemetry};
+pub use quality_sink::serialize_proxy_telemetry;
 pub use state::ProxyTelemetryState;
 
 pub fn install_recorder() {

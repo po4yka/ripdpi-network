@@ -5725,7 +5725,6 @@ dependencies = [
  "ripdpi-proxy-config",
  "ripdpi-quality",
  "ripdpi-runtime-api",
- "ripdpi-runtime-decision-ports",
  "ripdpi-telemetry",
  "serde",
  "serde_json",

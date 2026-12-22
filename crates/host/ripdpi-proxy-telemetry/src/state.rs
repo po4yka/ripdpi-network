@@ -1,9 +1,10 @@
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use arc_swap::ArcSwap;
 use ripdpi_native_log::clear_proxy_events;
 use ripdpi_proxy_config::ProxyLogContext;
+use ripdpi_quality::QualityWindow;
 use ripdpi_telemetry::LatencyHistogram;
 
 use crate::types::DirectPathLearningSignal;
@@ -77,6 +78,7 @@ pub struct ProxyTelemetryState {
     last_upstream_application_forwarded_at: AtomicU64,
     strings: ArcSwap<TelemetryStrings>,
     direct_path_learning_signals: Mutex<Vec<DirectPathLearningSignal>>,
+    pub(super) quality_window: OnceLock<Arc<QualityWindow>>,
     tcp_connect_histogram: LatencyHistogram,
     tls_handshake_histogram: LatencyHistogram,
     readiness_observer: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
@@ -149,10 +151,15 @@ impl ProxyTelemetryState {
                 last_block_signal: None,
                 last_block_provider: None,
             }),
+            quality_window: OnceLock::new(),
             tcp_connect_histogram: LatencyHistogram::new(),
             tls_handshake_histogram: LatencyHistogram::new(),
             readiness_observer: Mutex::new(None),
         }
+    }
+
+    pub fn enable_process_quality_window(&self) {
+        self.quality_window.get_or_init(crate::quality_sink::quality_window);
     }
 
     pub fn log_scope(&self) -> &str {

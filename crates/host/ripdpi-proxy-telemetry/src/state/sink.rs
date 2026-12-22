@@ -2,6 +2,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::Ordering;
 
 use ripdpi_failure_classifier::{ClassifiedFailure, FailureClass};
+use ripdpi_quality::QualitySample;
 use ripdpi_runtime_api::{ListenerAddress, RuntimeTelemetrySink};
 
 use super::ProxyTelemetryState;
@@ -159,11 +160,17 @@ impl RuntimeTelemetrySink for ProxyTelemetryState {
             s.upstream_address = Some(upstream_address.clone());
             s.upstream_rtt_ms = rtt_ms;
         });
+        if let (Some(window), Some(rtt_ms)) = (self.quality_window.get(), rtt_ms) {
+            window.record(QualitySample { rtt_ms, succeeded: true, loss_pct: 0.0 });
+        }
     }
 
     fn on_upstream_connect_failed(&self, _addr: SocketAddr, _rtt_ms: u64, _kind: std::io::ErrorKind) {
         // Ordering: Relaxed -- cumulative evidence counter, no happens-before required.
         self.upstream_open_failures.fetch_add(1, Ordering::Relaxed);
+        if let Some(window) = self.quality_window.get() {
+            window.record(QualitySample { rtt_ms: 0, succeeded: false, loss_pct: 0.0 });
+        }
     }
 
     fn on_upstream_socket_created(&self) {
