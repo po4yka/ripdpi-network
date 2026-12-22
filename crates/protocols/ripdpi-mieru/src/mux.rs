@@ -24,7 +24,7 @@ use std::time::Duration;
 use ring::rand::{SecureRandom, SystemRandom};
 use ripdpi_network_time::{NetworkTimeProvider, NetworkTimeSample};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::sync::{Notify, Semaphore, mpsc, oneshot};
+use tokio::sync::{Notify, Semaphore, mpsc, oneshot, watch};
 use tokio::time::timeout;
 
 use crate::MieruStream;
@@ -61,6 +61,10 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// reads (a dead socket, a suspended app) from freezing every other stream.
 /// 30 s outlasts a normal UI pause and a TCP retransmission stall.
 const STREAM_STALL_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a stream stays open without inbound data after the caller shut down
+/// its write side. Mieru has no half-close: `closeSessionRequest` ends both
+/// directions, so sending it at once would cut a response still on its way.
+const LOCAL_SHUTDOWN_IDLE: Duration = Duration::from_secs(60);
 
 type DemuxTable = Arc<StdMutex<HashMap<u32, Mailbox>>>;
 
@@ -562,12 +566,17 @@ impl MieruMuxConnection {
         let outbound_failed = Arc::clone(&inbound_failed);
         let outbound_stop = Arc::new(Notify::new());
         let signal_outbound_stop = Arc::clone(&outbound_stop);
+        let (local_shutdown, mut local_shutdown_seen) = watch::channel(false);
         let outbound = async move {
             let copy = async {
                 let mut buf = vec![0u8; PUMP_BUF];
                 loop {
                     match engine_read.read(&mut buf).await {
-                        Ok(0) | Err(_) => break,
+                        Ok(0) => {
+                            local_shutdown.send_replace(true);
+                            break;
+                        }
+                        Err(_) => break,
                         Ok(n) => {
                             if outbound_failed.load(Ordering::Acquire) {
                                 break;
@@ -590,7 +599,8 @@ impl MieruMuxConnection {
 
         // Inbound: this sub-session's mailbox -> caller reads. Ends when the
         // carrier closes the mailbox (server close, carrier death, an overflow,
-        // or `Drop` clearing the table) or a caller-side write error;
+        // or `Drop` clearing the table), a caller-side write error, or silence
+        // after the caller's shutdown;
         // deregisters on exit, then ends the caller's read direction.
         let table_in = Arc::clone(&self.table);
         let pump_failed = Arc::clone(&inbound_failed);
@@ -613,14 +623,23 @@ impl MieruMuxConnection {
                 return;
             }
             let mut buf = vec![0u8; PUMP_BUF];
+            let mut idle = false;
             loop {
-                let n = reader.read(&mut buf).await;
+                let n = tokio::select! {
+                    biased;
+                    n = reader.read(&mut buf) => n,
+                    () = idle_after_local_shutdown(&mut local_shutdown_seen) => {
+                        idle = true;
+                        break;
+                    }
+                };
                 if n == 0 || engine_write.write_all(&buf[..n]).await.is_err() {
                     break;
                 }
             }
             deregister(&table_in, session_id);
-            end_inbound(&mut engine_write, reader.closed_by_server(), &pump_failed).await;
+            // After the idle limit the mailbox can still receive data and a close.
+            end_inbound(&mut engine_write, !idle && reader.closed_by_server(), &pump_failed).await;
         };
 
         let mut streams = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
@@ -693,6 +712,15 @@ impl MieruMuxConnection {
         table.insert(session_id, mailbox);
         Ok(session_id)
     }
+}
+
+/// # Cancel safety:
+/// cancel-safe: cancellation discards only the idle timer.
+async fn idle_after_local_shutdown(local_shutdown: &mut watch::Receiver<bool>) {
+    if local_shutdown.wait_for(|seen| *seen).await.is_err() {
+        std::future::pending::<()>().await;
+    }
+    tokio::time::sleep(LOCAL_SHUTDOWN_IDLE).await;
 }
 
 fn deregister(table: &DemuxTable, session_id: u32) {
@@ -1657,6 +1685,40 @@ mod tests {
         server.data_as(ProtocolType::DataServerToClient, NOW + 61, session_id, b"fresh enough").await;
         server.data_as(ProtocolType::DataServerToClient, NOW + 180, session_id, b"too new").await;
         assert_carrier_dropped(&conn, "a segment three minutes ahead").await;
+    }
+
+    /// A client that shut down its write side still gets a late response. Then
+    /// a silent server must not hold the session: the read side ends, and
+    /// dropping the stream sends one closeSessionRequest.
+    /// # Cancel safety:
+    /// NOT cancel-safe: the test owns both sides of the carrier and closes them on completion.
+    #[tokio::test(start_paused = true)]
+    async fn silent_server_after_a_local_shutdown_ends_the_session() {
+        let (conn, mut server) = scripted_carrier().await;
+        let (stream, session_id) = tokio::join!(conn.open_stream("half.example:80"), server.accept_connect());
+        let mut stream = stream.expect("open");
+        let mut got = [0u8; 4];
+        assert!(
+            timeout(4 * LOCAL_SHUTDOWN_IDLE, stream.read(&mut got)).await.is_err(),
+            "an open stream may stay silent"
+        );
+        stream.shutdown().await.expect("local shutdown");
+
+        for response in [b"late", b"more"] {
+            tokio::time::sleep(LOCAL_SHUTDOWN_IDLE - Duration::from_secs(5)).await;
+            server.data(session_id, response).await;
+            stream.read_exact(&mut got).await.expect("a response after the shutdown");
+            assert_eq!(&got, response);
+        }
+
+        let end = timeout(Duration::from_secs(90), stream.read(&mut got)).await;
+        let error = end.expect("a silent server must not hold the session").expect_err("not a clean EOF");
+        assert_eq!(error.kind(), std::io::ErrorKind::ConnectionReset);
+
+        drop(stream);
+        let close = timeout(Duration::from_secs(1), server.next_client_segment()).await.expect("close");
+        assert_eq!(close, (ProtocolType::CloseSessionRequest, session_id));
+        assert!(timeout(Duration::from_secs(1), server.next_client_segment()).await.is_err(), "one close only");
     }
 
     /// A server close is answered with closeSessionResponse, and dropping the

@@ -150,8 +150,11 @@ cipher context, not create one per stream:
   sub-session reads only its own mailbox, so streams never cross-contaminate.
 - Each `open_stream` allocates a fresh non-zero `sessionID`, performs its own
   `openSessionRequest` + in-tunnel SOCKS5 `CONNECT`, and runs as an independent
-  byte pipe demultiplexed off the shared carrier. Half-closing the write side
-  sends `closeSessionRequest` but keeps the mailbox until inbound completes.
+  byte pipe demultiplexed off the shared carrier. Mieru has no half-close:
+  `closeSessionRequest` ends both directions. After the caller shuts down its
+  write side, the stream therefore keeps the mailbox while the server sends
+  data. After 60 s without data the caller reads `ConnectionReset`, and dropping
+  the stream sends `closeSessionRequest`.
 
 **Level → concurrency.** Upstream `enfein/mieru` has no per-underlay stream
 ceiling: its levels choose how many underlays to reuse and rotate them by
