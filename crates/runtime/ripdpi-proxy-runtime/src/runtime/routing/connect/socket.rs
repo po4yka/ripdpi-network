@@ -1,3 +1,4 @@
+use crate::runtime_api::RuntimeEvent;
 use std::io;
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::time::Duration;
@@ -13,19 +14,19 @@ struct RuntimeConnectObserver<'a> {
 
 impl connect_platform::TcpConnectObserver for RuntimeConnectObserver<'_> {
     fn on_socket_created(&self) {
-        self.state.control.note_upstream_socket_created();
+        self.state.control.observe(RuntimeEvent::UpstreamSocketCreated);
     }
 
     fn on_protect_attempted(&self) {
-        self.state.control.note_upstream_protect_attempted();
+        self.state.control.observe(RuntimeEvent::UpstreamProtectAttempted);
     }
 
     fn on_protect_finished(&self, outcome: ProtectObservationOutcome) {
-        match outcome {
-            ProtectObservationOutcome::Succeeded => self.state.control.note_upstream_protect_succeeded(),
-            ProtectObservationOutcome::Rejected => self.state.control.note_upstream_protect_rejected(),
-            ProtectObservationOutcome::Error => self.state.control.note_upstream_protect_error(),
-        }
+        self.state.control.observe(match outcome {
+            ProtectObservationOutcome::Succeeded => RuntimeEvent::UpstreamProtectSucceeded,
+            ProtectObservationOutcome::Rejected => RuntimeEvent::UpstreamProtectRejected,
+            ProtectObservationOutcome::Error => RuntimeEvent::UpstreamProtectError,
+        });
     }
 }
 

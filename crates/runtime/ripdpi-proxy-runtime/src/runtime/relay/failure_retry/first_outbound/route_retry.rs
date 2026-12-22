@@ -1,12 +1,11 @@
+use crate::runtime_api::RuntimeEvent;
 use ripdpi_ws_transport_port::ClientStream;
 use std::io::{self, Write};
 use std::net::{SocketAddr, TcpStream};
 
 use ripdpi_session_limit::ExitIpSessionGuard;
 
-use crate::runtime::relay::failure_retry::retry_logic::{
-    classify_bounded_first_write_failure, classify_first_write_failure, should_retry_syn_data_without_tfo,
-};
+use crate::runtime::relay::failure_retry::retry_logic::should_retry_syn_data_without_tfo;
 use crate::runtime::relay::session::FirstOutboundSession;
 use crate::runtime::routing::{
     advance_route_for_failure, emit_failure_classified, reconnect_target, reconnect_target_without_tfo,
@@ -74,8 +73,7 @@ pub(super) fn handle_first_write_failure(
     // silent drop only while the handshake is still unanswered.
     let send_bounded = upstream.write_timeout().ok().flatten().is_some()
         && ripdpi_proxy_runtime_adapter::platform::connect::tcp_fast_open_deferred(upstream);
-    let failure =
-        if send_bounded { classify_bounded_first_write_failure(&err) } else { classify_first_write_failure(&err) };
+    let failure = RuntimeState::classify_first_write_failure(&err, send_bounded);
     if !state.automatic_retries_paused() && should_retry_syn_data(socket_used_tfo, &failure, retry_state) {
         state.control.adaptive().discard_evolver_attempt(evolution_attempt);
         tracing::debug!(
@@ -150,7 +148,7 @@ pub(super) fn handle_first_response_failure(
     if let Some(bytes) = context.response_bytes {
         session_state.observe_retry_response_payload(&bytes);
         client.write_all(&bytes)?;
-        context.state.control.note_application_traffic(0, bytes.len() as u64);
+        context.state.control.observe(RuntimeEvent::ApplicationTraffic { sent: 0, received: bytes.len() as u64 });
         return Ok(None);
     }
     if context.failure.class == RuntimeFailureClass::SilentDrop {

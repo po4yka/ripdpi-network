@@ -1,29 +1,28 @@
+use crate::runtime_api::RuntimeEvent;
 use ripdpi_ws_transport_port::ClientStream;
 use std::io::{self, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Instant;
 
-use crate::runtime::relay::first_exchange::PendingFirstResponse;
-use crate::runtime::relay::first_exchange::{FirstResponse, FirstResponseReader};
-use crate::runtime::relay::session::FirstOutboundSession;
+use super::FirstOutboundSession;
+use crate::runtime::relay::first_exchange::{FirstResponse, FirstResponseReader, PendingFirstResponse};
 use crate::runtime::state::RuntimeState;
 use crate::runtime::state::model::failure::RuntimeClassifiedFailure;
 
-pub(super) enum FirstResponseDecision {
-    Complete,
+pub(in crate::runtime::relay) enum FirstResponseDecision {
+    Relay,
     Retry { failure: RuntimeClassifiedFailure, response_bytes: Option<Vec<u8>> },
-    Continue(Box<PendingFirstResponse>),
 }
 
-pub(super) struct FirstResponseContext<'a> {
-    pub(super) state: &'a RuntimeState,
-    pub(super) target: SocketAddr,
-    pub(super) host: Option<&'a str>,
-    pub(super) original_request: &'a [u8],
-    pub(super) tls_send_start: Option<Instant>,
+pub(in crate::runtime::relay) struct FirstResponseContext<'a> {
+    pub(in crate::runtime::relay) state: &'a RuntimeState,
+    pub(in crate::runtime::relay) target: SocketAddr,
+    pub(in crate::runtime::relay) host: Option<&'a str>,
+    pub(in crate::runtime::relay) original_request: &'a [u8],
+    pub(in crate::runtime::relay) tls_send_start: Option<Instant>,
 }
 
-pub(super) fn handle_first_response(
+pub(in crate::runtime::relay) fn handle_first_response(
     client: &mut ClientStream,
     upstream: &mut TcpStream,
     session_state: &mut FirstOutboundSession,
@@ -38,43 +37,43 @@ pub(super) fn handle_first_response(
         context.original_request,
         Some(client),
     )? {
-        FirstResponse::Continuation(reader) => Ok(FirstResponseDecision::Continue(Box::new(PendingFirstResponse {
-            reader: *reader,
-            target: context.target,
-            host: context.host.map(str::to_owned),
-            original_request: context.original_request.to_vec(),
-            tls_send_start: context.tls_send_start,
-        }))),
+        FirstResponse::Continuation(reader) => {
+            session_state.defer_first_response(PendingFirstResponse {
+                reader: *reader,
+                target: context.target,
+                host: context.host.map(str::to_owned),
+                original_request: context.original_request.to_vec(),
+                tls_send_start: context.tls_send_start,
+            });
+        }
         FirstResponse::Forward(bytes, server_ttl) => {
             if let Some(start) = context.tls_send_start {
-                context.state.control.note_tls_handshake_completed(context.target, start.elapsed().as_millis() as u64);
+                context.state.control.observe(RuntimeEvent::TlsHandshakeCompleted {
+                    target: context.target,
+                    elapsed_ms: start.elapsed().as_millis() as u64,
+                });
             }
             let has_inbound_payload = session_state.observe_first_response_payload(&bytes);
             client.write_all(&bytes)?;
-            context.state.control.note_application_traffic(0, bytes.len() as u64);
+            context.state.control.observe(RuntimeEvent::ApplicationTraffic { sent: 0, received: bytes.len() as u64 });
             if has_inbound_payload {
-                session_state.accept_first_response(server_ttl);
-                context.state.control.adaptive().note_evolver_answered(session_state.evolution_attempt);
+                session_state.accept_first_response(context.state, server_ttl);
             }
-            Ok(FirstResponseDecision::Complete)
         }
         FirstResponse::Neutral(bytes) => {
-            session_state.neutral_first_response();
-            context.state.control.adaptive().discard_evolver_attempt(session_state.evolution_attempt);
+            session_state.neutral_first_response(context.state);
             session_state.observe_retry_response_payload(&bytes);
             client.write_all(&bytes)?;
-            context.state.control.note_application_traffic(0, bytes.len() as u64);
-            Ok(FirstResponseDecision::Complete)
+            context.state.control.observe(RuntimeEvent::ApplicationTraffic { sent: 0, received: bytes.len() as u64 });
         }
         FirstResponse::NoData => {
-            session_state.neutral_first_response();
-            context.state.control.adaptive().discard_evolver_attempt(session_state.evolution_attempt);
-            Ok(FirstResponseDecision::Complete)
+            session_state.neutral_first_response(context.state);
         }
         FirstResponse::Failure { failure, response_bytes } => {
-            Ok(FirstResponseDecision::Retry { failure, response_bytes })
+            return Ok(FirstResponseDecision::Retry { failure, response_bytes });
         }
     }
+    Ok(FirstResponseDecision::Relay)
 }
 
 #[cfg(test)]
@@ -177,7 +176,7 @@ mod tests {
             )
             .expect("closure is forwarded without a failure");
             assert_eq!(*telemetry.0.lock().expect("handshake count"), 0, "closure is not a ServerHello");
-            assert!(matches!(result, FirstResponseDecision::Complete), "code {code:?} is neutral");
+            assert!(matches!(result, FirstResponseDecision::Relay), "code {code:?} is neutral");
             let mut bytes = vec![0; response.len()];
             app.read_exact(&mut bytes).expect("forwarded closure");
             assert_eq!(bytes, response);

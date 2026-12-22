@@ -7,4 +7,5 @@ pub mod proxy_config;
 pub mod runtime_api;
 pub mod services;
 pub mod session;
+pub mod socks;
 pub mod tcp_rotation;

@@ -4,6 +4,8 @@ use crate::runtime_api::{
     DesyncExecutionTransport, DesyncFallbackReason, DesyncOffsetMarkerBase, DesyncStrategyFamily, DesyncTerminalReason,
     DesyncTlsPreludeEvidence, DesyncTlsPreludeKind,
 };
+use ripdpi_proxy_runtime_adapter::desync_platform::tcp_desync_executor;
+use ripdpi_proxy_runtime_adapter::udp_desync::udp_desync_planner;
 
 type LuaStrategies = ripdpi_proxy_runtime_adapter::desync_platform::SocketLuaStrategies;
 
@@ -39,10 +41,9 @@ impl DesyncContext {
     }
 
     pub(super) fn new(config: &RuntimeConfig, lua_strategies: Option<std::sync::Arc<LuaStrategies>>) -> Self {
-        let RuntimeDesyncProjection { tcp_desync_executor, udp_desync_planner } = runtime_desync_projection(config);
         Self {
-            tcp_executor: tcp_desync_executor,
-            udp_planner: udp_desync_planner,
+            tcp_executor: tcp_desync_executor(config),
+            udp_planner: udp_desync_planner(config),
             lua_strategies,
             ttl_unavailable: Arc::new(AtomicBool::new(false)),
             pcap_hook: None,

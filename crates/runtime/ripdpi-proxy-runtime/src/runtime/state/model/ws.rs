@@ -1,159 +1,21 @@
-use ripdpi_ws_transport_port::ClientStream;
-use std::io;
-use std::net::SocketAddr;
-
-use ripdpi_proxy_runtime_adapter::model::config::{WsTunnelSettings, ws_tunnel_config_with};
-use ripdpi_proxy_runtime_adapter::ws_bootstrap::{
-    MtprotoSeedClassification, TelegramDc, WsTransport, WsTunnelConfig, should_tunnel_fallback_with,
-    should_tunnel_first_with,
+pub(in crate::runtime) use ripdpi_ws_transport_port::{
+    MtprotoSeedClassification as WsSeedClassification, TelegramDc as RuntimeTelegramDc,
+    WsTunnelConfig as RuntimeWsTunnelConfig,
 };
-
-pub(in crate::runtime::state) fn runtime_should_ws_tunnel_first(
-    target: SocketAddr,
-    settings: &WsTunnelSettings,
-) -> Option<RuntimeTelegramDc> {
-    should_tunnel_first_with(target, settings).map(RuntimeTelegramDc::from_adapter)
-}
-
-pub(in crate::runtime::state) fn runtime_should_ws_tunnel_fallback(
-    target: SocketAddr,
-    settings: &WsTunnelSettings,
-) -> Option<RuntimeTelegramDc> {
-    should_tunnel_fallback_with(target, settings).map(RuntimeTelegramDc::from_adapter)
-}
-
-pub(in crate::runtime::state) fn runtime_ws_tunnel_config(
-    settings: &WsTunnelSettings,
-    resolved_addr: Option<SocketAddr>,
-) -> RuntimeWsTunnelConfig {
-    RuntimeWsTunnelConfig::from_adapter(ws_tunnel_config_with(settings, resolved_addr))
-}
-
-/// DC of `target` only when it is one of Telegram's exact bootstrap
-/// addresses; never a subnet guess.
-pub(in crate::runtime) fn runtime_exact_telegram_dc(target: SocketAddr) -> Option<RuntimeTelegramDc> {
-    ripdpi_ws_transport_port::TelegramDc::exact_from_ip(target.ip()).map(RuntimeTelegramDc::from_adapter)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::runtime) struct RuntimeTelegramDc(TelegramDc);
-
-impl RuntimeTelegramDc {
-    pub(in crate::runtime) fn number(self) -> u8 {
-        self.0.number()
-    }
-
-    pub(in crate::runtime) fn raw(self) -> i32 {
-        self.0.raw()
-    }
-
-    pub(in crate::runtime) fn class(self) -> impl std::fmt::Debug {
-        self.0.class()
-    }
-
-    pub(in crate::runtime) fn into_adapter(self) -> TelegramDc {
-        self.0
-    }
-
-    fn from_adapter(dc: TelegramDc) -> Self {
-        Self(dc)
-    }
-
-    #[cfg(test)]
-    pub(in crate::runtime) fn production(dc: u8) -> Self {
-        Self(TelegramDc::production(dc))
-    }
-
-    #[cfg(test)]
-    pub(in crate::runtime) fn from_raw(raw_dc: i32) -> Option<Self> {
-        TelegramDc::from_raw(raw_dc).map(Self)
-    }
-}
-
-pub(in crate::runtime) struct RuntimeWsTunnelConfig {
-    inner: WsTunnelConfig,
-    #[cfg(test)]
-    pub(in crate::runtime) resolved_addr: Option<SocketAddr>,
-    #[cfg(test)]
-    pub(in crate::runtime) connect_timeout: Option<std::time::Duration>,
-}
-
-impl RuntimeWsTunnelConfig {
-    fn from_adapter(inner: WsTunnelConfig) -> Self {
-        Self {
-            #[cfg(test)]
-            resolved_addr: inner.resolved_addr,
-            #[cfg(test)]
-            connect_timeout: inner.connect_timeout,
-            inner,
-        }
-    }
-
-    pub(in crate::runtime) fn connect_timeout(&self) -> Option<std::time::Duration> {
-        self.inner.connect_timeout
-    }
-
-    pub(in crate::runtime) fn with_connect_timeout(mut self, timeout: std::time::Duration) -> Self {
-        self.inner.connect_timeout = Some(timeout);
-        #[cfg(test)]
-        {
-            self.connect_timeout = Some(timeout);
-        }
-        self
-    }
-
-    pub(in crate::runtime::state) fn as_adapter(&self) -> &WsTunnelConfig {
-        &self.inner
-    }
-}
-
-pub(in crate::runtime) enum WsSeedClassification {
-    NotMtproto,
-    UnmappableDc { raw_dc: i32, dc: Option<RuntimeTelegramDc> },
-    ValidatedMtproto { dc: RuntimeTelegramDc },
-}
-
-pub(in crate::runtime::state) fn runtime_classify_mtproto_seed(
-    transport: &dyn WsTransport,
-    seed: &[u8],
-) -> WsSeedClassification {
-    match transport.classify_mtproto_seed(seed) {
-        MtprotoSeedClassification::NotMtproto => WsSeedClassification::NotMtproto,
-        MtprotoSeedClassification::UnmappableDc { raw_dc, dc } => {
-            WsSeedClassification::UnmappableDc { raw_dc, dc: dc.map(RuntimeTelegramDc::from_adapter) }
-        }
-        MtprotoSeedClassification::ValidatedMtproto { dc } => {
-            WsSeedClassification::ValidatedMtproto { dc: RuntimeTelegramDc::from_adapter(dc) }
-        }
-    }
-}
-
-pub(in crate::runtime::state) fn runtime_relay_ws_tunnel(
-    transport: &dyn WsTransport,
-    client: ClientStream,
-    dc: RuntimeTelegramDc,
-    seed_request: Vec<u8>,
-    config: &RuntimeWsTunnelConfig,
-    should_cancel: &dyn Fn() -> bool,
-) -> io::Result<()> {
-    let prepared = transport.open(dc.into_adapter(), config.as_adapter(), should_cancel)?;
-    if should_cancel() {
-        return Err(io::Error::new(io::ErrorKind::Interrupted, "runtime stopped before WS relay"));
-    }
-    prepared.relay(client, seed_request)
-}
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::RuntimeTelegramDc;
     use local_network_fixture::{FixtureConfig, FixtureStack};
+    use ripdpi_proxy_runtime_adapter::model::config::ws_tunnel_config_with;
     use ripdpi_proxy_runtime_adapter::model::config::{RuntimeConfig, WsTunnelMode, ws_tunnel_settings};
     use ripdpi_proxy_runtime_adapter::model::proxy_config::{ProxyEncryptedDnsContext, ProxyRuntimeContext};
+    use ripdpi_proxy_runtime_adapter::ws_bootstrap::{should_tunnel_fallback_with, should_tunnel_first_with};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
     use std::time::Duration;
 
     #[test]
-    fn ws_tunnel_mode_wrappers_select_known_telegram_targets() {
+    fn ws_tunnel_modes_select_known_telegram_targets() {
         let target = SocketAddr::from((Ipv4Addr::new(149, 154, 167, 91), 443));
         let ipv6_target = SocketAddr::new("2001:67c:4e8::1".parse::<IpAddr>().expect("parse Telegram v6"), 443);
         let unrelated = SocketAddr::from((Ipv4Addr::new(203, 0, 113, 10), 443));
@@ -161,17 +23,17 @@ mod tests {
         let mut config = RuntimeConfig::default();
         config.adaptive.ws_tunnel_mode = WsTunnelMode::Always;
         let always = ws_tunnel_settings(&config);
-        assert_eq!(runtime_should_ws_tunnel_first(target, &always), Some(RuntimeTelegramDc::production(4)));
-        assert_eq!(runtime_should_ws_tunnel_first(ipv6_target, &always), Some(RuntimeTelegramDc::production(2)));
-        assert_eq!(runtime_should_ws_tunnel_first(unrelated, &always), None);
-        assert_eq!(runtime_should_ws_tunnel_fallback(target, &always), None);
+        assert_eq!(should_tunnel_first_with(target, &always), Some(RuntimeTelegramDc::production(4)));
+        assert_eq!(should_tunnel_first_with(ipv6_target, &always), Some(RuntimeTelegramDc::production(2)));
+        assert_eq!(should_tunnel_first_with(unrelated, &always), None);
+        assert_eq!(should_tunnel_fallback_with(target, &always), None);
 
         config.adaptive.ws_tunnel_mode = WsTunnelMode::Fallback;
         let fallback = ws_tunnel_settings(&config);
-        assert_eq!(runtime_should_ws_tunnel_fallback(target, &fallback), Some(RuntimeTelegramDc::production(4)));
-        assert_eq!(runtime_should_ws_tunnel_fallback(ipv6_target, &fallback), Some(RuntimeTelegramDc::production(2)));
-        assert_eq!(runtime_should_ws_tunnel_fallback(unrelated, &fallback), None);
-        assert_eq!(runtime_should_ws_tunnel_first(target, &fallback), None);
+        assert_eq!(should_tunnel_fallback_with(target, &fallback), Some(RuntimeTelegramDc::production(4)));
+        assert_eq!(should_tunnel_fallback_with(ipv6_target, &fallback), Some(RuntimeTelegramDc::production(2)));
+        assert_eq!(should_tunnel_fallback_with(unrelated, &fallback), None);
+        assert_eq!(should_tunnel_first_with(target, &fallback), None);
     }
 
     #[test]
@@ -182,7 +44,7 @@ mod tests {
         config.timeouts.connect_timeout_ms = 1_250;
         let settings = ws_tunnel_settings(&config);
 
-        let ws_config = runtime_ws_tunnel_config(&settings, Some(resolved));
+        let ws_config = ws_tunnel_config_with(&settings, Some(resolved));
         assert_eq!(ws_config.resolved_addr, Some(resolved));
         assert_eq!(ws_config.connect_timeout, Some(Duration::from_millis(1_250)));
         let dc = RuntimeTelegramDc::from_raw(10_002).expect("test dc");

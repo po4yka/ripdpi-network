@@ -2,8 +2,8 @@ pub(crate) use ripdpi_proxy_runtime_adapter::model::config::ProxyProtocolMode as
 use ripdpi_proxy_runtime_adapter::model::config::{DelayedConnectSettings, ProxyHandshakeSettings};
 use ripdpi_proxy_runtime_adapter::model::session::{
     ClientRequest, HttpConnectFailure, HttpConnectHead, ProxyReply, SessionError, SocketType, TargetAddr,
-    parse_shadowsocks_target,
 };
+use ripdpi_proxy_runtime_adapter::model::socks::parse_shadowsocks_target;
 use std::{io, net::SocketAddr, sync::OnceLock, time::Duration};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RuntimeTarget {

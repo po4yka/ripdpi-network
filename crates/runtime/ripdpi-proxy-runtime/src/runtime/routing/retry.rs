@@ -1,3 +1,4 @@
+use crate::runtime_api::RuntimeEvent;
 use std::io;
 use std::net::{SocketAddr, TcpStream};
 
@@ -24,7 +25,12 @@ pub(in crate::runtime) fn connect_target(
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "destination blocked by routing policy"));
     }
     let route = select_route(state, target, payload, host.as_deref(), allow_unknown_payload)?;
-    state.control.note_route_selected(target, route.group_index, host.as_deref(), "initial");
+    state.control.observe(RuntimeEvent::RouteSelected {
+        target,
+        group_index: route.group_index,
+        host: host.as_deref(),
+        reason: "initial",
+    });
     connect_target_with_route_and_egress_mode(target, state, route, payload, host, egress, false, allow_unknown_payload)
 }
 

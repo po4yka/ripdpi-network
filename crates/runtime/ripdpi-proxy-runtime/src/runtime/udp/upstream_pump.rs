@@ -1,3 +1,4 @@
+use crate::runtime_api::RuntimeEvent;
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -5,7 +6,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::os::fd::{AsRawFd, RawFd};
 use std::time::{Duration, Instant};
 
-use ripdpi_proxy_runtime_adapter::model::session::parse_upstream_socks5_udp_packet;
+use ripdpi_proxy_runtime_adapter::model::socks::parse_upstream_socks5_udp_packet;
 use ripdpi_proxy_runtime_adapter::platform::socket::OsError;
 #[cfg(unix)]
 use ripdpi_proxy_runtime_adapter::platform::socket::{Interest, PollFd, poll};
@@ -86,7 +87,7 @@ pub(super) fn pump_udp_upstream_responses(
                         response,
                     );
                 } else {
-                    ripdpi_proxy_runtime_adapter::model::session::encode_socks5_udp_packet_into(
+                    ripdpi_proxy_runtime_adapter::model::socks::encode_socks5_udp_packet_into(
                         encode_buffer,
                         entry.logical_target,
                         response,
@@ -108,7 +109,9 @@ pub(super) fn pump_udp_upstream_responses(
                     encode_buffer.as_slice()
                 };
                 match client_relay.send_client(encoded, key.client) {
-                    Ok(_) => state.control.note_application_traffic(0, response.len() as u64),
+                    Ok(_) => state
+                        .control
+                        .observe(RuntimeEvent::ApplicationTraffic { sent: 0, received: response.len() as u64 }),
                     Err(err)
                         if err.kind() != io::ErrorKind::WouldBlock
                             && OsError::of(&err) != Some(OsError::MessageTooLong) =>

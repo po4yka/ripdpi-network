@@ -3,6 +3,7 @@ mod client_job;
 mod proxy_listener;
 mod worker_pool;
 
+use crate::runtime_api::RuntimeEvent;
 use std::io;
 use std::sync::Arc as StdArc;
 
@@ -81,7 +82,10 @@ impl ProxyRuntimeCleanupReceipt {
 pub(super) fn build_listener(config: &RuntimeConfig) -> io::Result<ProxyListener> {
     match &config.network.listen.unix_path {
         Some(path) => UnixProxyListener::bind(path).map(ProxyListener::Unix),
-        None => listener_platform::bind_tcp_listener(RuntimeState::listener_bind_addr(config)).map(ProxyListener::Tcp),
+        None => listener_platform::bind_tcp_listener(ripdpi_proxy_runtime_adapter::model::config::listener_bind_addr(
+            config,
+        ))
+        .map(ProxyListener::Tcp),
     }
 }
 
@@ -112,7 +116,11 @@ pub(super) fn run_proxy_with_listener_internal(
     }
     let _host_probe = super::probes::HostRecheck::install(&state);
     let client_capacity = state.listener.client_capacity();
-    state.control.note_listener_started(listener_addr, client_capacity, state.listener.route_group_count());
+    state.control.observe(RuntimeEvent::ListenerStarted {
+        bind_addr: listener_addr,
+        max_clients: client_capacity,
+        group_count: state.listener.route_group_count(),
+    });
     // Drain any autolearn events accumulated during policy load so that
     // telemetry reflects the initial state before any connections arrive.
     // The policy port's ServicesState::drop handles persistence on shutdown.

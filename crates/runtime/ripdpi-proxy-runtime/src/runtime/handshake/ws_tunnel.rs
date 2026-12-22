@@ -4,9 +4,7 @@ use std::net::SocketAddr;
 use std::time::Instant;
 
 use super::super::state::RuntimeState;
-use crate::runtime::state::model::ws::{
-    RuntimeTelegramDc, RuntimeWsTunnelConfig, WsSeedClassification, runtime_exact_telegram_dc,
-};
+use crate::runtime::state::model::ws::{RuntimeTelegramDc, RuntimeWsTunnelConfig, WsSeedClassification};
 
 /// Check if WS tunnel should be tried first (Always mode).
 pub(super) fn should_ws_tunnel_first(target: SocketAddr, state: &RuntimeState) -> Option<RuntimeTelegramDc> {
@@ -39,7 +37,7 @@ pub(super) fn run_ws_tunnel(client: ClientStream, target: SocketAddr, state: &Ru
         state,
         read_mtproto_seed,
         RuntimeState::resolve_ws_tunnel_addr,
-        crate::runtime::state::RelayContext::run_ws_tunnel,
+        crate::runtime::relay_context::RelayContext::run_ws_tunnel,
     )
 }
 
@@ -91,7 +89,7 @@ pub(super) fn run_ws_tunnel_with_seed(
         seed_request,
         state,
         RuntimeState::resolve_ws_tunnel_addr,
-        crate::runtime::state::RelayContext::run_ws_tunnel,
+        crate::runtime::relay_context::RelayContext::run_ws_tunnel,
     )
 }
 
@@ -107,7 +105,7 @@ where
     ReadSeed: FnOnce(&mut ClientStream) -> Result<Vec<u8>, SeedReadError>,
     ResolveAddr: FnOnce(&RuntimeState, RuntimeTelegramDc, &dyn Fn() -> bool) -> io::Result<SocketAddr>,
     RelayWs: FnOnce(
-        &crate::runtime::state::RelayContext,
+        &crate::runtime::relay_context::RelayContext,
         ClientStream,
         RuntimeTelegramDc,
         Vec<u8>,
@@ -136,7 +134,7 @@ fn run_ws_tunnel_with_seed_impl<ResolveAddr, RelayWs>(
 where
     ResolveAddr: FnOnce(&RuntimeState, RuntimeTelegramDc, &dyn Fn() -> bool) -> io::Result<SocketAddr>,
     RelayWs: FnOnce(
-        &crate::runtime::state::RelayContext,
+        &crate::runtime::relay_context::RelayContext,
         ClientStream,
         RuntimeTelegramDc,
         Vec<u8>,
@@ -174,7 +172,7 @@ pub(super) fn classify_seed_for_target(
 ) -> WsSeedClassification {
     let classification = state.relay.classify_mtproto_seed(seed_request);
     if !matches!(classification, WsSeedClassification::NotMtproto)
-        && let Some(dc) = runtime_exact_telegram_dc(target)
+        && let Some(dc) = RuntimeTelegramDc::exact_from_ip(target.ip())
     {
         return WsSeedClassification::ValidatedMtproto { dc };
     }
@@ -192,7 +190,7 @@ fn open_ws_tunnel_for_dc<ResolveAddr, RelayWs>(
 where
     ResolveAddr: FnOnce(&RuntimeState, RuntimeTelegramDc, &dyn Fn() -> bool) -> io::Result<SocketAddr>,
     RelayWs: FnOnce(
-        &crate::runtime::state::RelayContext,
+        &crate::runtime::relay_context::RelayContext,
         ClientStream,
         RuntimeTelegramDc,
         Vec<u8>,
@@ -200,7 +198,8 @@ where
         &dyn Fn() -> bool,
     ) -> io::Result<()>,
 {
-    let timeout = state.relay.ws_tunnel_config(None).connect_timeout();
+    let mut config = state.relay.ws_tunnel_config(None);
+    let timeout = config.connect_timeout;
     let started = Instant::now();
     let dns_cancelled =
         || state.control.shutdown_requested() || timeout.is_some_and(|limit| started.elapsed() >= limit);
@@ -225,11 +224,8 @@ where
             return WsTunnelResult::BootstrapFailed { dc, seed_request, error };
         }
     };
-    let config = state.relay.ws_tunnel_config(Some(resolved_addr));
-    let config = match timeout {
-        Some(limit) => config.with_connect_timeout(limit.saturating_sub(started.elapsed())),
-        None => config,
-    };
+    config.resolved_addr = Some(resolved_addr);
+    config.connect_timeout = timeout.map(|limit| limit.saturating_sub(started.elapsed()));
     match relay_ws(&state.relay, client, dc, seed_request.clone(), &config, &|| state.control.shutdown_requested()) {
         Ok(()) => WsTunnelResult::ValidatedMtproto { dc },
         Err(error) => {

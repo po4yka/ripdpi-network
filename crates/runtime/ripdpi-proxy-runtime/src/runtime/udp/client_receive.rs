@@ -1,3 +1,4 @@
+use crate::runtime_api::RuntimeEvent;
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -99,7 +100,9 @@ pub(super) fn receive_and_forward_udp_client_packet(
                 packet.host.as_deref(),
             );
             if send_result.is_ok() {
-                state.control.note_application_traffic(packet.payload.len() as u64, 0);
+                state
+                    .control
+                    .observe(RuntimeEvent::ApplicationTraffic { sent: packet.payload.len() as u64, received: 0 });
             }
             if let Err(err) = send_result {
                 if drain_errors(state, client_relay, &packet.flow_key(), entry, config.feedback_nonce)? {

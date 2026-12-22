@@ -81,7 +81,7 @@ fn run_udp_associate_handshake(
     crate::socks::negotiate_upstream_socks_auth(control, state.routes.upstream_socks_auth(upstream))?;
 
     control.write_all(&encode_udp_associate_request())?;
-    let reply = ripdpi_proxy_runtime_adapter::model::session::read_upstream_socks_reply(control)?;
+    let reply = ripdpi_proxy_runtime_adapter::model::socks::read_upstream_socks_reply(control)?;
     if !crate::socks::upstream_socks_connect_succeeded(&reply) {
         return Err(io::Error::new(io::ErrorKind::ConnectionRefused, "upstream socks udp associate failed"));
     }

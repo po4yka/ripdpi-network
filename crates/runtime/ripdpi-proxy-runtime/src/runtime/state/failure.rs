@@ -27,12 +27,9 @@ impl RuntimeState {
     pub(in crate::runtime) fn udp_flow_timeout_failure() -> Option<RuntimeClassifiedFailure> {
         runtime_classify_quic_probe("quic_timeout", Some("UDP flow expired before first response"))
     }
-    pub(in crate::runtime) fn classify_first_write_failure(error: &OutboundSendError) -> RuntimeClassifiedFailure {
-        Self::classify_first_write_failure_with_bound(error, false)
-    }
     /// `send_bounded` is true when the upstream carries the deferred-connect send timeout,
     /// the only source of a `WouldBlock` that means a silent drop.
-    pub(in crate::runtime) fn classify_first_write_failure_with_bound(
+    pub(in crate::runtime) fn classify_first_write_failure(
         error: &OutboundSendError,
         send_bounded: bool,
     ) -> RuntimeClassifiedFailure {

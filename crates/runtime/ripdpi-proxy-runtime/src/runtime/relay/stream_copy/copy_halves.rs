@@ -1,3 +1,4 @@
+use crate::runtime_api::RuntimeEvent;
 use crate::sync::{Arc, Mutex};
 use ripdpi_proxy_runtime_adapter::model::tcp_rotation::{CircularTcpRotationController, RoundOutcome};
 use ripdpi_ws_transport_port::ClientStream;
@@ -106,7 +107,7 @@ pub(super) fn copy_inbound_half(
                     retire_local_observation(state, &session, rotation.as_ref())?;
                     return Err(err);
                 }
-                state.control.note_application_traffic(0, n as u64);
+                state.control.observe(RuntimeEvent::ApplicationTraffic { sent: 0, received: n as u64 });
                 linger.on_data();
                 let now = Instant::now();
                 signals.activity.touch(now);
@@ -231,7 +232,7 @@ pub(super) fn flush_outbound_payload(
     )?;
     state.control.note_upstream_application_send_result(&send_result);
     let send_outcome = send_result.map_err(OutboundSendError::into_io_error)?;
-    state.control.note_application_traffic(send_outcome.bytes_committed as u64, 0);
+    state.control.observe(RuntimeEvent::ApplicationTraffic { sent: send_outcome.bytes_committed as u64, received: 0 });
     tracing::trace!(
         strategy_family = send_outcome.strategy_family.unwrap_or("plain"),
         bytes_committed = send_outcome.bytes_committed,

@@ -51,7 +51,7 @@ fn parse_socks5_udp_packet_with_host<'a>(
     packet: &'a [u8],
     state: &RuntimeState,
     should_cancel: &dyn Fn() -> bool,
-) -> Option<ripdpi_proxy_runtime_adapter::model::session::ParsedSocks5UdpPacket<'a>> {
+) -> Option<ripdpi_proxy_runtime_adapter::model::socks::ParsedSocks5UdpPacket<'a>> {
     state.udp.parse_socks5_udp_packet_with_host(packet, |host, _socket_type| {
         state.resolve_udp_name_with_cancel(host, should_cancel)
     })

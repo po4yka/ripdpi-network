@@ -9,6 +9,7 @@ pub fn should_track_strategy_target(target: SocketAddr) -> bool {
     !is_tunnel_infrastructure_dns_target(target)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProbeResult {
     Success,
     DpiFailure(&'static str),

@@ -1,20 +1,24 @@
 use std::io::{self, Read};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
+use ripdpi_session::{S_ATP_I4, S_ATP_I6, S_ATP_ID, S_ATP_RESOLVED_ID, S_CMD_CONN, S_VER5, SocketType, TargetAddr};
 use ripdpi_socks5_core::validate_udp_rsv_frag;
 
-use super::super::config::{RuntimeConfig, ShadowsocksTargetPolicy, ipv6_enabled, name_resolution_enabled};
-use super::{S_ATP_I4, S_ATP_I6, S_ATP_ID, S_CMD_CONN, S_VER5, SocketType, TargetAddr};
-
-const S_ATP_RESOLVED_ID: u8 = ripdpi_session::S_ATP_RESOLVED_ID;
+use super::config::{RuntimeConfig, ShadowsocksTargetPolicy, ipv6_enabled, name_resolution_enabled};
 
 #[derive(Clone)]
 pub struct UdpPacketParser {
-    config: RuntimeConfig,
+    allow_ipv6: bool,
+    allow_domains: bool,
+    allow_resolved_targets: bool,
 }
 
 pub fn udp_packet_parser(config: &RuntimeConfig) -> UdpPacketParser {
-    UdpPacketParser { config: config.clone() }
+    UdpPacketParser {
+        allow_ipv6: ipv6_enabled(config),
+        allow_domains: name_resolution_enabled(config),
+        allow_resolved_targets: private_resolved_targets_allowed(config),
+    }
 }
 
 pub fn parse_socks5_udp_packet<'a>(
@@ -22,7 +26,7 @@ pub fn parse_socks5_udp_packet<'a>(
     config: &RuntimeConfig,
     resolve_name: impl FnMut(&str, SocketType) -> Option<SocketAddr>,
 ) -> Option<(SocketAddr, &'a [u8])> {
-    parse_socks5_udp_packet_with_host(packet, config, resolve_name).map(|parsed| (parsed.target, parsed.payload))
+    parse_socks5_udp_packet_with(&udp_packet_parser(config), packet, resolve_name)
 }
 
 pub struct ParsedSocks5UdpPacket<'a> {
@@ -32,33 +36,18 @@ pub struct ParsedSocks5UdpPacket<'a> {
     pub payload: &'a [u8],
 }
 
-pub fn parse_socks5_udp_packet_with_host<'a>(
-    packet: &'a [u8],
-    config: &RuntimeConfig,
-    resolve_name: impl FnMut(&str, SocketType) -> Option<SocketAddr>,
-) -> Option<ParsedSocks5UdpPacket<'a>> {
-    parse_udp_packet_with_policy(
-        packet,
-        ipv6_enabled(config),
-        name_resolution_enabled(config),
-        private_resolved_targets_allowed(config),
-        resolve_name,
-    )
-}
-
 /// Decode a standard upstream reply independently of the local listener's address gates.
 pub fn parse_upstream_socks5_udp_packet<'a>(
     packet: &'a [u8],
     resolve_name: impl FnMut(&str, SocketType) -> Option<SocketAddr>,
 ) -> Option<ParsedSocks5UdpPacket<'a>> {
-    parse_udp_packet_with_policy(packet, true, true, false, resolve_name)
+    let parser = UdpPacketParser { allow_ipv6: true, allow_domains: true, allow_resolved_targets: false };
+    parse_socks5_udp_packet_with_host_from_parser(&parser, packet, resolve_name)
 }
 
-fn parse_udp_packet_with_policy<'a>(
+pub fn parse_socks5_udp_packet_with_host_from_parser<'a>(
+    parser: &UdpPacketParser,
     packet: &'a [u8],
-    allow_ipv6: bool,
-    allow_domains: bool,
-    allow_resolved_targets: bool,
     mut resolve_name: impl FnMut(&str, SocketType) -> Option<SocketAddr>,
 ) -> Option<ParsedSocks5UdpPacket<'a>> {
     if packet.len() < 4 || validate_udp_rsv_frag(packet).is_err() {
@@ -80,7 +69,7 @@ fn parse_udp_packet_with_policy<'a>(
             })
         }
         S_ATP_I6 => {
-            if packet.len() < 22 || !allow_ipv6 {
+            if packet.len() < 22 || !parser.allow_ipv6 {
                 return None;
             }
             let mut raw = [0u8; 16];
@@ -96,7 +85,7 @@ fn parse_udp_packet_with_policy<'a>(
         S_ATP_ID => {
             let len = *packet.get(4)? as usize;
             let offset = 5 + len;
-            if packet.len() < offset + 2 || !allow_domains {
+            if packet.len() < offset + 2 || !parser.allow_domains {
                 return None;
             }
             let host = std::str::from_utf8(&packet[5..offset]).ok()?;
@@ -110,7 +99,7 @@ fn parse_udp_packet_with_policy<'a>(
                 payload: &packet[offset + 2..],
             })
         }
-        S_ATP_RESOLVED_ID if allow_resolved_targets => parse_resolved_udp_target(packet),
+        S_ATP_RESOLVED_ID if parser.allow_resolved_targets => parse_resolved_udp_target(packet),
         _ => None,
     }
 }
@@ -156,15 +145,8 @@ pub fn parse_socks5_udp_packet_with<'a>(
     packet: &'a [u8],
     resolve_name: impl FnMut(&str, SocketType) -> Option<SocketAddr>,
 ) -> Option<(SocketAddr, &'a [u8])> {
-    parse_socks5_udp_packet(packet, &parser.config, resolve_name)
-}
-
-pub fn parse_socks5_udp_packet_with_host_from_parser<'a>(
-    parser: &UdpPacketParser,
-    packet: &'a [u8],
-    resolve_name: impl FnMut(&str, SocketType) -> Option<SocketAddr>,
-) -> Option<ParsedSocks5UdpPacket<'a>> {
-    parse_socks5_udp_packet_with_host(packet, &parser.config, resolve_name)
+    parse_socks5_udp_packet_with_host_from_parser(parser, packet, resolve_name)
+        .map(|parsed| (parsed.target, parsed.payload))
 }
 
 pub fn encode_socks5_udp_packet_into(out: &mut Vec<u8>, sender: SocketAddr, payload: &[u8]) {
@@ -183,20 +165,8 @@ pub fn encode_socks5_udp_packet_with_host_into(
         out.extend_from_slice(&[S_ATP_ID, host.len() as u8]);
         out.extend_from_slice(host.as_bytes());
         out.extend_from_slice(&sender.port().to_be_bytes());
-        out.extend_from_slice(payload);
-        return;
-    }
-    match sender {
-        SocketAddr::V4(addr) => {
-            out.push(S_ATP_I4);
-            out.extend_from_slice(&addr.ip().octets());
-            out.extend_from_slice(&addr.port().to_be_bytes());
-        }
-        SocketAddr::V6(addr) => {
-            out.push(S_ATP_I6);
-            out.extend_from_slice(&addr.ip().octets());
-            out.extend_from_slice(&addr.port().to_be_bytes());
-        }
+    } else {
+        append_socket_addr(out, sender);
     }
     out.extend_from_slice(payload);
 }
@@ -215,17 +185,7 @@ pub fn encode_socks5_udp_packet_with_resolved_host_into(
     }
     out.extend_from_slice(&[0, 0, 0, S_ATP_RESOLVED_ID, canonical_host.len() as u8]);
     out.extend_from_slice(canonical_host.as_bytes());
-    match sender {
-        SocketAddr::V4(addr) => {
-            out.push(S_ATP_I4);
-            out.extend_from_slice(&addr.ip().octets());
-        }
-        SocketAddr::V6(addr) => {
-            out.push(S_ATP_I6);
-            out.extend_from_slice(&addr.ip().octets());
-        }
-    }
-    out.extend_from_slice(&sender.port().to_be_bytes());
+    append_socket_addr(out, sender);
     out.extend_from_slice(payload);
 }
 
@@ -237,19 +197,22 @@ pub fn encode_socks5_udp_packet(sender: SocketAddr, payload: &[u8]) -> Vec<u8> {
 
 pub fn encode_upstream_socks_connect(target: SocketAddr) -> Vec<u8> {
     let mut out = vec![S_VER5, S_CMD_CONN, 0];
-    match target {
-        SocketAddr::V4(addr) => {
+    append_socket_addr(&mut out, target);
+    out
+}
+
+fn append_socket_addr(out: &mut Vec<u8>, addr: SocketAddr) {
+    match addr.ip() {
+        IpAddr::V4(ip) => {
             out.push(S_ATP_I4);
-            out.extend_from_slice(&addr.ip().octets());
-            out.extend_from_slice(&addr.port().to_be_bytes());
+            out.extend_from_slice(&ip.octets());
         }
-        SocketAddr::V6(addr) => {
+        IpAddr::V6(ip) => {
             out.push(S_ATP_I6);
-            out.extend_from_slice(&addr.ip().octets());
-            out.extend_from_slice(&addr.port().to_be_bytes());
+            out.extend_from_slice(&ip.octets());
         }
     }
-    out
+    out.extend_from_slice(&addr.port().to_be_bytes());
 }
 
 pub fn read_upstream_socks_reply(reader: &mut impl Read) -> io::Result<Vec<u8>> {
@@ -332,6 +295,7 @@ mod tests {
         let mut buf = Vec::new();
         encode_socks5_udp_packet_into(&mut buf, sender, payload);
         assert_eq!(buf, owned);
+        assert_eq!(&buf[..10], &[0, 0, 0, 1, 203, 0, 113, 7, 0x01, 0xbb]);
     }
 
     #[test]
@@ -345,6 +309,7 @@ mod tests {
         let owned = encode_socks5_udp_packet(sender, payload);
         let mut buf = Vec::new();
         encode_socks5_udp_packet_into(&mut buf, sender, payload);
+        assert_eq!(&buf[..22], &[0, 0, 0, 4, 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0x1f, 0x90]);
         assert_eq!(buf, owned);
     }
 
@@ -468,15 +433,16 @@ mod tests {
         let mut config = RuntimeConfig::default();
         config.network.ipv6 = false;
         config.network.resolve = false;
+        let listener = udp_packet_parser(&config);
         let ipv6 = b"\0\0\0\x04\x20\x01\x0d\xb8\0\0\0\0\0\0\0\0\0\0\0\x07\x01\xbbdata";
-        assert!(parse_socks5_udp_packet_with_host(ipv6, &config, |_, _| None).is_none());
+        assert!(parse_socks5_udp_packet_with_host_from_parser(&listener, ipv6, |_, _| None).is_none());
         let parsed = parse_upstream_socks5_udp_packet(ipv6, |_, _| panic!("numeric reply needs no resolver"))
             .expect("upstream IPv6 reply");
         assert_eq!(parsed.target, "[2001:db8::7]:443".parse().unwrap());
         assert_eq!(parsed.payload, b"data");
 
         let domain = b"\0\0\0\x03\x0dknown.example\x01\xbbdata";
-        assert!(parse_socks5_udp_packet_with_host(domain, &config, |_, _| None).is_none());
+        assert!(parse_socks5_udp_packet_with_host_from_parser(&listener, domain, |_, _| None).is_none());
         let parsed = parse_upstream_socks5_udp_packet(domain, |host, _| {
             (host == "known.example").then_some(SocketAddr::from(([203, 0, 113, 7], 0)))
         })

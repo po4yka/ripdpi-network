@@ -151,7 +151,7 @@ where
 {
     use std::time::Instant;
     let timeout =
-        state.relay.ws_tunnel_config(None).connect_timeout().unwrap_or(crate::runtime::state::HANDSHAKE_TIMEOUT);
+        state.relay.ws_tunnel_config(None).connect_timeout.unwrap_or(crate::runtime::state::HANDSHAKE_TIMEOUT);
     let deadline = Instant::now() + timeout;
     let should_cancel = || state.control.shutdown_requested() || Instant::now() >= deadline;
     let check_stage = || {
@@ -177,7 +177,10 @@ where
             check_stage()?;
             let addr = resolved?;
             let remaining = deadline.saturating_duration_since(Instant::now());
-            let config = state.relay.ws_tunnel_config(Some(addr)).with_connect_timeout(remaining);
+            let config = ripdpi_ws_transport_port::WsTunnelConfig {
+                connect_timeout: Some(remaining),
+                ..state.relay.ws_tunnel_config(Some(addr))
+            };
             let prepared = state.relay.open_ws_tunnel(dc, &config, &should_cancel);
             check_stage()?;
             prepared

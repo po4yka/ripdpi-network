@@ -3,6 +3,7 @@ mod handshake;
 mod listeners;
 mod probes;
 mod relay;
+mod relay_context;
 mod routing;
 mod state;
 mod udp;
@@ -33,9 +34,7 @@ pub fn create_listener(config: &RuntimeConfig) -> io::Result<ProxyListener> {
 }
 
 pub fn validate_proxy_config(config: &RuntimeConfig) -> io::Result<()> {
-    RuntimeState::validate_runtime_requirements(config)?;
-    let _ = RuntimeState::listener_bind_addr(config);
-    Ok(())
+    RuntimeState::validate_runtime_requirements(config)
 }
 
 pub fn run_proxy_with_listener(
@@ -290,7 +289,7 @@ mod tests {
     #[test]
     fn encode_upstream_socks_connect_encodes_ipv6_targets() {
         let target = SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), 8080);
-        let encoded = ripdpi_proxy_runtime_adapter::model::session::encode_upstream_socks_connect(target);
+        let encoded = ripdpi_proxy_runtime_adapter::model::socks::encode_upstream_socks_connect(target);
 
         assert_eq!(encoded[..4], [S_VER5, S_CMD_CONN, 0, S_ATP_I6]);
         assert_eq!(&encoded[4..20], &Ipv6Addr::LOCALHOST.octets());

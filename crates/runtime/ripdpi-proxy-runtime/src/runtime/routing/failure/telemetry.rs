@@ -1,3 +1,4 @@
+use crate::runtime_api::RuntimeEvent;
 use std::net::SocketAddr;
 
 use std::collections::BTreeMap;
@@ -16,7 +17,7 @@ pub(in crate::runtime) fn emit_failure_classified(
     {
         return;
     }
-    state.control.note_failure_classified(target, failure, host);
+    state.control.observe(RuntimeEvent::FailureClassified { target, failure, host });
 }
 
 pub(super) fn emit_route_advance_telemetry(
@@ -33,15 +34,21 @@ pub(super) fn emit_route_advance_telemetry(
         state.control.retry().maybe_emit_candidate_diversification(target, next_route, retry_penalties);
     }
     if let Some(next_route) = next_route {
-        state.control.note_route_advanced(target, previous_route.group_index, next_route.group_index, trigger, host);
-        state.control.note_adaptive_override(
+        state.control.observe(RuntimeEvent::RouteAdvanced {
             target,
-            next_route.group_index,
+            previous_group_index: previous_route.group_index,
+            next_group_index: next_route.group_index,
             trigger,
-            failure.class.as_str(),
             host,
-            "route_advance",
-        );
+        });
+        state.control.observe(RuntimeEvent::AdaptiveOverride {
+            target,
+            group_index: next_route.group_index,
+            trigger,
+            failure_class: failure.class.as_str(),
+            host,
+            reason: "route_advance",
+        });
     }
 }
 

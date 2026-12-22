@@ -1,3 +1,4 @@
+use crate::runtime_api::RuntimeEvent;
 use std::collections::VecDeque;
 use std::io;
 use std::net::Shutdown;
@@ -84,7 +85,7 @@ impl ClientWorkerPool {
             }
         }
         // Even an immediate EOF must be counted after admission.
-        job.state.control.note_client_accepted();
+        job.state.control.observe(RuntimeEvent::ClientAccepted);
         state.jobs.push_back(job);
         self.shared.available.notify_one();
         Ok(())
@@ -104,7 +105,7 @@ impl ClientWorkerPool {
         };
         for job in queued {
             let _ = job.client.shutdown(Shutdown::Both);
-            job.state.control.note_client_finished();
+            job.state.control.observe(RuntimeEvent::ClientFinished);
             drop(job);
         }
     }

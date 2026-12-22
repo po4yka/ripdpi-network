@@ -1,4 +1,5 @@
 mod address_race;
+use crate::runtime_api::RuntimeEvent;
 pub(in crate::runtime::routing) use domain::connect_domain_addresses;
 mod domain;
 
@@ -162,7 +163,7 @@ fn connect_target_via_group_with_policy(
             let rtt_ms = started.elapsed().as_millis() as u64;
             let kind = err.source.kind();
             state.limits.note_candidate_upstream_connect_failed(target, logical_target, kind);
-            state.control.note_upstream_connect_failed(target, rtt_ms, kind);
+            state.control.observe(RuntimeEvent::UpstreamConnectFailed { addr: target, rtt_ms, kind });
             return Err(err);
         }
     };
@@ -171,7 +172,7 @@ fn connect_target_via_group_with_policy(
         let rtt_ms = started.elapsed().as_millis() as u64;
         let kind = err.source.kind();
         state.limits.note_candidate_upstream_connect_failed(target, logical_target, kind);
-        state.control.note_upstream_connect_failed(target, rtt_ms, kind);
+        state.control.observe(RuntimeEvent::UpstreamConnectFailed { addr: target, rtt_ms, kind });
         return Err(err);
     }
     bound_deferred_first_write(&stream, policy.connect_timeout);

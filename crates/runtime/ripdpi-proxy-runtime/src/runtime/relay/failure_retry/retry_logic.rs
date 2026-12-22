@@ -4,7 +4,6 @@ use std::net::SocketAddr;
 use crate::runtime::relay::session::AdaptiveFeedbackAttempts;
 use crate::runtime::routing::{note_route_success, preferred_targets_for_transport};
 use crate::runtime::state::RuntimeState;
-use crate::runtime::state::model::desync::OutboundSendError;
 use crate::runtime::state::model::failure::RuntimeClassifiedFailure;
 use crate::runtime::state::model::types::{RuntimeConnectionRoute, RuntimeTransportProtocol};
 
@@ -46,14 +45,6 @@ pub(crate) fn record_stream_relay_success(
     state.control.adaptive().note_evolver_success(evolution_attempt);
     note_route_success(state, target, route, success_host)?;
     Ok(())
-}
-
-pub(crate) fn classify_first_write_failure(error: &OutboundSendError) -> RuntimeClassifiedFailure {
-    RuntimeState::classify_first_write_failure(error)
-}
-
-pub(crate) fn classify_bounded_first_write_failure(error: &OutboundSendError) -> RuntimeClassifiedFailure {
-    RuntimeState::classify_first_write_failure_with_bound(error, true)
 }
 
 pub(crate) fn should_retry_syn_data_without_tfo(

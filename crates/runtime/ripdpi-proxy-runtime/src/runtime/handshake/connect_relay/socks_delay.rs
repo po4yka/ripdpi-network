@@ -1,3 +1,4 @@
+use crate::runtime_api::RuntimeEvent;
 use ripdpi_ws_transport_port::ClientStream;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
@@ -43,7 +44,7 @@ pub(super) fn connect(
                         watched_upstream = None;
                     } else {
                         client.write_all(&banner[..count])?;
-                        state.control.note_application_traffic(0, count as u64);
+                        state.control.observe(RuntimeEvent::ApplicationTraffic { sent: 0, received: count as u64 });
                     }
                 }
                 payload => return Ok(payload),

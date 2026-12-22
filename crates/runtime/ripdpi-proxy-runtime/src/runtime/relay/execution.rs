@@ -1,4 +1,3 @@
-use crate::runtime::relay::session::AdaptiveFeedbackAttempts;
 use ripdpi_ws_transport_port::ClientStream;
 use std::io;
 use std::net::{SocketAddr, TcpStream};
@@ -48,8 +47,7 @@ pub(super) fn record_relay_result(
     context: RelayResultContext<'_>,
 ) -> io::Result<()> {
     if let Ok(final_state) = relay_result
-        && final_state.permits_success()
-        && final_state.has_inbound_payload()
+        && let Some(attempts) = final_state.successful_attempts()
     {
         record_stream_relay_success(
             state,
@@ -59,11 +57,7 @@ pub(super) fn record_relay_result(
             context.success_payload,
             context.success_strategy_family,
             context.primary_strategy_family,
-            AdaptiveFeedbackAttempts {
-                fake_ttl: final_state.fake_ttl_attempt,
-                server_ttl: final_state.server_ttl,
-                evolution: final_state.evolution_attempt,
-            },
+            attempts,
         )?;
     }
     if let Err(err) = relay_result

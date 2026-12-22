@@ -1,3 +1,4 @@
+use crate::runtime_api::RuntimeEvent;
 use std::collections::HashMap;
 use std::io;
 use std::net::{SocketAddr, TcpStream};
@@ -101,7 +102,12 @@ pub(in crate::runtime::routing) fn connect_domain_addresses(
             Ok(Some((addr, (stream, started, permit)))) => {
                 let (route, _) = routes.remove(&addr).ok_or_else(|| missing_group_error().into_io_error())?;
                 state.handshake.note_connected_domain_candidate(addr, true);
-                state.control.note_route_selected(addr, route.group_index, host, "dns_address");
+                state.control.observe(RuntimeEvent::RouteSelected {
+                    target: addr,
+                    group_index: route.group_index,
+                    host,
+                    reason: "dns_address",
+                });
                 record_connect_telemetry(state, &stream, addr, route.group_index, started);
                 return Ok((stream, route, permit));
             }

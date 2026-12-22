@@ -1,17 +1,18 @@
+use crate::runtime_api::RuntimeEvent;
 use ripdpi_ws_transport_port::ClientStream;
 use std::io;
 use std::net::{SocketAddr, TcpStream};
 use std::time::Instant;
 
 use crate::runtime::relay::failure_retry::first_outbound::payload::{FirstOutboundRead, prepare_first_payload};
-use crate::runtime::relay::failure_retry::first_outbound::response::{
-    FirstResponseContext, FirstResponseDecision, handle_first_response,
-};
 use crate::runtime::relay::failure_retry::first_outbound::route_retry::{
     FirstResponseFailureContext, FirstWriteFailureContext, RouteRetryState, handle_first_response_failure,
     handle_first_write_failure,
 };
 use crate::runtime::relay::first_exchange::needs_first_exchange;
+use crate::runtime::relay::session::first_response::{
+    FirstResponseContext, FirstResponseDecision, handle_first_response,
+};
 use crate::runtime::relay::session::{FirstOutboundSession, RelaySession};
 use crate::runtime::routing::reconnect_target_without_tfo;
 use crate::runtime::state::RuntimeState;
@@ -22,7 +23,6 @@ use ripdpi_session_limit::ExitIpSessionGuard;
 
 mod execution;
 pub(super) mod payload;
-mod response;
 mod route_retry;
 
 pub(crate) struct PreparedRelay {
@@ -169,7 +169,10 @@ impl<'a> FirstOutboundCoordinator<'a> {
                     // A retry resends this payload; the client sent it once.
                     if !first_payload_counted {
                         first_payload_counted = true;
-                        self.state.control.note_application_traffic(first_payload.original_request.len() as u64, 0);
+                        self.state.control.observe(RuntimeEvent::ApplicationTraffic {
+                            sent: first_payload.original_request.len() as u64,
+                            received: 0,
+                        });
                     }
                 }
                 Err(err) => {
@@ -214,13 +217,7 @@ impl<'a> FirstOutboundCoordinator<'a> {
             )
             .inspect_err(|_| self.state.control.adaptive().discard_evolver_attempt(session_state.evolution_attempt))?
             {
-                FirstResponseDecision::Continue(pending) => {
-                    // No route retry can run after this move. The outbound copy may
-                    // now commit continuation bytes that this coordinator cannot replay.
-                    session_state.defer_first_response(*pending);
-                    break;
-                }
-                FirstResponseDecision::Complete => break,
+                FirstResponseDecision::Relay => break,
                 FirstResponseDecision::Retry { failure, response_bytes } => {
                     let Some(retry) = handle_first_response_failure(
                         client,

@@ -1,3 +1,4 @@
+use crate::runtime_api::RuntimeEvent;
 use std::io;
 
 use super::flow::UdpFlowActivationState;
@@ -92,13 +93,13 @@ pub(super) fn note_udp_flow_timeout_failure(state: &RuntimeState, entry: &UdpFlo
         state.control.retry().maybe_emit_candidate_diversification(failed_target, next_route, &retry_penalties);
     }
     if let Some(next) = next {
-        state.control.note_route_advanced(
-            failed_target,
-            entry.route.group_index,
-            next.group_index,
-            ripdpi_proxy_runtime_adapter::model::config::DETECT_CONNECT,
-            entry.host.as_deref(),
-        );
+        state.control.observe(RuntimeEvent::RouteAdvanced {
+            target: failed_target,
+            previous_group_index: entry.route.group_index,
+            next_group_index: next.group_index,
+            trigger: ripdpi_proxy_runtime_adapter::model::config::DETECT_CONNECT,
+            host: entry.host.as_deref(),
+        });
     } else {
         state.control.direct_path().note_all_ips_failed(entry.host.as_deref(), &entry.target_candidates);
     }

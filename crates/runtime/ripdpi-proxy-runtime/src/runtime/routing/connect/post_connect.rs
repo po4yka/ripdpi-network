@@ -1,3 +1,4 @@
+use crate::runtime_api::RuntimeEvent;
 use std::net::{SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
@@ -63,7 +64,7 @@ pub(super) fn record_connect_telemetry(
             .flatten()
             .or_else(|| Some(started.elapsed().as_millis() as u64))
     };
-    state.control.note_upstream_connected(upstream_addr, upstream_rtt_ms);
+    state.control.observe(RuntimeEvent::UpstreamConnected { upstream_addr, upstream_rtt_ms });
 }
 
 #[cfg(all(test, any(target_os = "linux", target_os = "android")))]

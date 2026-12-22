@@ -1,6 +1,5 @@
 use crate::sync::{Arc, AtomicBool};
 
-use ripdpi_ws_transport_port::ClientStream;
 use std::collections::BTreeMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};
@@ -9,22 +8,19 @@ use std::time::Duration;
 pub(super) use crate::feedback::now_epoch_ms;
 use crate::ports::{AdaptiveContextPort, PolicyLearningPort, PolicySelectionPort, RuntimeDecisionSnapshot};
 use crate::runtime::state::model::config::{
-    FirstResponseSettings, ProxyProtocolMode, RelayGroupSettingsTable, RoutePayloadMatcher, RuntimeConfig,
-    RuntimeConfigProjection, TcpRouteConnectSettingsTable, TcpRouteSynDataSettings, UdpGroupSettingsTable,
-    WsTunnelSettings, connection_route_requests_direct_syn_data_tfo_with, delayed_route_matches_payload_with,
-    ensure_default_ttl, first_response_timeout, first_response_timeout_count_limit, listener_settings,
-    primary_tcp_strategy_family_with, relay_group_settings_with, route_group_uses_direct_syn_data_with,
-    route_requires_delay_payload_with, runtime_config_projection_with_geo, should_rebind_udp_source_port_with,
-    tcp_rotation_seed_with, tcp_route_connect_settings_with, udp_group_settings_with,
+    ProxyProtocolMode, RoutePayloadMatcher, RuntimeConfig, RuntimeConfigProjection, TcpRouteConnectSettingsTable,
+    TcpRouteSynDataSettings, UdpGroupSettingsTable, WsTunnelSettings,
+    connection_route_requests_direct_syn_data_tfo_with, delayed_route_matches_payload_with, ensure_default_ttl,
+    route_group_uses_direct_syn_data_with, route_requires_delay_payload_with, runtime_config_projection_with_geo,
+    should_rebind_udp_source_port_with, tcp_route_connect_settings_with, udp_group_settings_with,
 };
 use crate::runtime::state::model::destination_routing::{DestinationEgress, DestinationRoutingEvaluator};
 use crate::runtime::state::model::desync::{
-    DesyncSendRequest, EvolutionAttempt, OutboundSendError, OutboundSendOutcome, RuntimeDesyncProjection,
-    TcpDesyncExecutionContext, TcpDesyncExecutor, TcpExecutionDisposition, TcpExecutionReceipt, TcpFallbackReason,
-    TcpOffsetMarkerBase, TcpStrategyFamily, TcpTerminalReason, UdpActionExecContext, UdpDesyncAction, UdpDesyncPlan,
-    UdpDesyncPlanContext, UdpDesyncPlanRequest, UdpDesyncPlanner, UdpExecutionError, UdpExecutionOutcome,
-    execute_udp_actions, execute_udp_payload_plan, plan_udp_actions_for_runtime, runtime_desync_projection,
-    send_tcp_desync_payload,
+    DesyncSendRequest, EvolutionAttempt, OutboundSendError, OutboundSendOutcome, TcpDesyncExecutionContext,
+    TcpDesyncExecutor, TcpExecutionDisposition, TcpExecutionReceipt, TcpFallbackReason, TcpOffsetMarkerBase,
+    TcpStrategyFamily, TcpTerminalReason, UdpActionExecContext, UdpDesyncAction, UdpDesyncPlan, UdpDesyncPlanContext,
+    UdpDesyncPlanRequest, UdpDesyncPlanner, UdpExecutionError, UdpExecutionOutcome, execute_udp_actions,
+    execute_udp_payload_plan, plan_udp_actions_for_runtime, send_tcp_desync_payload,
 };
 use crate::runtime::state::model::failure::{
     RuntimeBlockSignal, RuntimeClassifiedFailure, RuntimeDnsTamperingEvidence, RuntimeFailureAction,
@@ -38,35 +34,24 @@ use crate::runtime::state::model::failure::{
     RuntimeProbeResult, runtime_classify_probe_connect_error, runtime_classify_probe_read_error,
     runtime_classify_probe_tls_response, runtime_classify_probe_write_error,
 };
-use crate::runtime::state::model::payload::{
-    RuntimeFirstResponseBoundaryTracker, runtime_first_response_boundary_tracker,
-};
-use crate::runtime::state::model::response::{
-    RuntimeFirstResponseExchangePolicy, RuntimeResponseProjection, runtime_failure_trigger_mask,
-    runtime_first_response_exchange_required, runtime_response_projection,
-};
+use crate::runtime::state::model::response::runtime_failure_trigger_mask;
 use crate::runtime::state::model::session::{
-    FirstOutboundPayloadPolicy, OutboundPayloadInfo, ParsedSocks5UdpPacket, PayloadHostExtractor,
-    RuntimeSessionProjection, SocketType, UdpPacketParser, UdpPayloadClassifier, UdpPayloadInfo,
-    extract_payload_host_with, runtime_classify_udp_payload, runtime_parse_socks5_udp_packet_with_host,
-    runtime_session_projection,
+    ParsedSocks5UdpPacket, SocketType, UdpPacketParser, UdpPayloadClassifier, UdpPayloadInfo,
+    runtime_classify_udp_payload, runtime_parse_socks5_udp_packet_with_host,
 };
 #[cfg(test)]
 use crate::runtime::state::model::session::{encode_socks5_udp_packet, runtime_parse_socks5_udp_packet};
 use crate::runtime::state::model::types::{
-    RuntimeConnectionRoute, RuntimeRelayGroupSettings, RuntimeRelayRotationSeed, RuntimeRelayTimeouts,
-    RuntimeRetrySelectionPenalty, RuntimeRouteAdvance, RuntimeTransportProtocol,
-    runtime_classify_first_outbound_payload,
+    RuntimeConnectionRoute, RuntimeRelayTimeouts, RuntimeRetrySelectionPenalty, RuntimeRouteAdvance,
+    RuntimeTransportProtocol,
 };
 use crate::runtime::state::model::udp::{
     RuntimeUdpPacketSettings, RuntimeUdpSocketSettings, RuntimeUdpSourceRebindPolicy, UdpFlowGroupPolicy,
     runtime_udp_packet_settings,
 };
-use crate::runtime::state::model::ws::{
-    RuntimeTelegramDc, RuntimeWsTunnelConfig, WsSeedClassification, runtime_classify_mtproto_seed,
-    runtime_relay_ws_tunnel, runtime_should_ws_tunnel_fallback, runtime_should_ws_tunnel_first,
-    runtime_ws_tunnel_config,
-};
+use crate::runtime::state::model::ws::RuntimeTelegramDc;
+#[cfg(test)]
+use crate::runtime::state::model::ws::WsSeedClassification;
 use crate::runtime_api::{EmbeddedProxyControl, RuntimeTelemetrySink, current_runtime_telemetry};
 pub(super) use control::HANDSHAKE_TIMEOUT;
 use ripdpi_proxy_runtime_adapter::model::proxy_config::ProxyRuntimeContext;
@@ -75,7 +60,6 @@ use ripdpi_proxy_runtime_adapter::model::services::{ServicesStateHandle, new_ser
 use ripdpi_proxy_runtime_adapter::model::session::OutboundProgress;
 #[cfg(test)]
 use ripdpi_proxy_runtime_adapter::model::session::{HttpConnectHead, SessionState};
-use ripdpi_proxy_runtime_adapter::model::tcp_rotation::CircularTcpRotationController;
 use ripdpi_proxy_runtime_adapter::raw_packet_requirements::{
     raw_packet_requirements, validate_ip_fragmentation_support,
 };
@@ -119,7 +103,7 @@ mod handshake;
 
 pub(in crate::runtime) mod model;
 mod relay;
-pub(super) use relay::RelayContext;
+use super::relay_context::RelayContext;
 mod route_selection;
 mod silent_retries;
 mod udp;
@@ -200,9 +184,6 @@ impl RuntimeState {
         }
         Ok(())
     }
-    pub(super) fn listener_bind_addr(config: &RuntimeConfig) -> SocketAddr {
-        listener_settings(config).bind_addr
-    }
     pub(super) fn ensure_config_default_ttl(
         config: &mut RuntimeConfig,
         detect_default_ttl: impl FnOnce() -> io::Result<u8>,
@@ -258,12 +239,6 @@ impl RuntimeState {
             response_failure_evidence_settings,
         } = runtime_config_projection_with_geo(config, geo_matcher.clone());
         fill_ws_protect_path_from_context(&mut ws_tunnel_settings, runtime_context.as_ref());
-        let RuntimeSessionProjection {
-            udp_packet_parser,
-            udp_payload_classifier,
-            relay_host_extractor,
-            first_outbound_payload_policy,
-        } = runtime_session_projection(config);
         Self {
             listener: admission::ListenerContext::new(listener_settings),
             handshake: negotiation::HandshakeContext::new(handshake_settings, delayed_connect_settings),
@@ -275,13 +250,11 @@ impl RuntimeState {
                 geo_matcher,
             ),
             desync: desync::DesyncContext::new(config, lua_strategies),
-            udp: udp::UdpContext::new(udp_group_settings, udp_flow_limit, udp_packet_parser, udp_payload_classifier),
-            relay: relay::RelayContext::new(
+            udp: udp::UdpContext::new(config, udp_group_settings, udp_flow_limit),
+            relay: RelayContext::new(
                 config,
                 relay_group_settings,
-                relay_host_extractor,
                 relay_first_response,
-                first_outbound_payload_policy,
                 ws_tunnel_settings,
                 ws_transport,
             ),
@@ -358,6 +331,7 @@ mod state_coverage_tests {
     use super::*;
     use crate::negotiation::RuntimeProxyProtocolMode;
     use crate::runtime_api::ListenerAddress;
+    use crate::runtime_api::RuntimeEvent;
     use ripdpi_proxy_runtime_adapter::desync_platform::{TcpExecutionReceipt, TcpTerminalReason};
     use ripdpi_proxy_runtime_adapter::failure::{ClassifiedFailure, FailureAction, FailureClass, FailureStage};
     use ripdpi_proxy_runtime_adapter::model::config::DesyncGroup;
@@ -511,14 +485,14 @@ mod state_coverage_tests {
             std::sync::Arc::new(EmbeddedProxyControl::new_with_context(None, None)),
         );
 
-        assert_eq!(vpn.relay.ws_tunnel_config(None).as_adapter().protect_path.as_deref(), Some("/data/vp-test"));
-        assert_eq!(proxy_mode.relay.ws_tunnel_config(None).as_adapter().protect_path, None);
+        assert_eq!(vpn.relay.ws_tunnel_config(None).protect_path.as_deref(), Some("/data/vp-test"));
+        assert_eq!(proxy_mode.relay.ws_tunnel_config(None).protect_path, None);
     }
 
     #[test]
     fn state_facade_covers_listener_handshake_session_and_udp_helpers() {
         let state = state();
-        assert!(RuntimeState::listener_bind_addr(&RuntimeConfig::default()).port() > 0);
+        assert!(ripdpi_proxy_runtime_adapter::model::config::listener_bind_addr(&RuntimeConfig::default()).port() > 0);
         assert!(RuntimeState::validate_runtime_requirements(&RuntimeConfig::default()).is_ok());
         let mut ttl_config = RuntimeConfig::default();
         ttl_config.network.default_ttl = 0;
@@ -563,7 +537,7 @@ mod state_coverage_tests {
                 .starts_with(b"HTTP/1.1 200")
         );
         assert!(
-            ripdpi_proxy_runtime_adapter::model::session::encode_upstream_socks_connect(SocketAddr::new(
+            ripdpi_proxy_runtime_adapter::model::socks::encode_upstream_socks_connect(SocketAddr::new(
                 IpAddr::V6(Ipv6Addr::LOCALHOST),
                 443
             ))
@@ -571,7 +545,7 @@ mod state_coverage_tests {
         );
         let mut socks_reply = Cursor::new([S_VER5, 0, 0, S_ATP_I4, 127, 0, 0, 1, 0, 80]);
         assert!(
-            ripdpi_proxy_runtime_adapter::model::session::read_upstream_socks_reply(&mut socks_reply)
+            ripdpi_proxy_runtime_adapter::model::socks::read_upstream_socks_reply(&mut socks_reply)
                 .expect("read reply")
                 .starts_with(&[S_VER5, 0])
         );
@@ -737,7 +711,12 @@ mod state_coverage_tests {
                     tls_records: None,
                     post_handshake: false,
                 },
-                RuntimeRelayTimeouts { freeze_window_ms: 100, freeze_min_bytes: 10, freeze_max_stalls: 2 },
+                RuntimeRelayTimeouts {
+                    freeze_window_ms: 100,
+                    freeze_min_bytes: 10,
+                    freeze_max_stalls: 2,
+                    ..Default::default()
+                },
             )
             .class,
             FailureClass::ConnectionFreeze
@@ -850,37 +829,42 @@ mod state_coverage_tests {
         assert!(state.telegram_dc_host_hint(target).is_some());
         assert_eq!(state.telegram_dc_host_hint(ipv6_target).as_deref(), Some("telegram-dc3"));
         state.note_telegram_dc_detected(target, 2);
-        state.control.note_ws_tunnel_escalation(target, 2, false);
+        state.control.observe(RuntimeEvent::WsTunnelEscalation { target, dc: 2, success: false });
         let _cleared_entries = state.control.clear_connection_cache();
         state.control.drain_autolearn_events();
         state.control.flush_autolearn_telemetry();
         state.control.flush_host_store();
         state.control.reprobe_reset_handle().reset_strategy_state();
         state.control.retry().note_paced(target, 0, "test", 10);
-        state.control.note_route_selected(target, 0, None, "test");
-        state.control.note_failure_classified(
+        state.control.observe(RuntimeEvent::RouteSelected { target, group_index: 0, host: None, reason: "test" });
+        state.control.observe(RuntimeEvent::FailureClassified {
             target,
-            &ClassifiedFailure::new(FailureClass::Unknown, FailureStage::Connect, FailureAction::None, "unknown"),
-            None,
-        );
-        state.control.note_route_advanced(
+            failure: &ClassifiedFailure::new(
+                FailureClass::Unknown,
+                FailureStage::Connect,
+                FailureAction::None,
+                "unknown",
+            ),
+            host: None,
+        });
+        state.control.observe(RuntimeEvent::RouteAdvanced {
             target,
-            0,
-            1,
-            ripdpi_proxy_runtime_adapter::model::config::DETECT_CONNECT,
-            None,
-        );
-        state.control.note_adaptive_override(
+            previous_group_index: 0,
+            next_group_index: 1,
+            trigger: ripdpi_proxy_runtime_adapter::model::config::DETECT_CONNECT,
+            host: None,
+        });
+        state.control.observe(RuntimeEvent::AdaptiveOverride {
             target,
-            0,
-            ripdpi_proxy_runtime_adapter::model::config::DETECT_CONNECT,
-            "unknown",
-            None,
-            "test",
-        );
-        state.control.note_upstream_connected(target, Some(1));
-        state.control.note_quic_migration_status(target, "not_attempted", "test");
-        state.control.note_tls_handshake_completed(target, 1);
+            group_index: 0,
+            trigger: ripdpi_proxy_runtime_adapter::model::config::DETECT_CONNECT,
+            failure_class: "unknown",
+            host: None,
+            reason: "test",
+        });
+        state.control.observe(RuntimeEvent::UpstreamConnected { upstream_addr: target, upstream_rtt_ms: Some(1) });
+        state.control.observe(RuntimeEvent::QuicMigrationStatus { target, status: "not_attempted", reason: "test" });
+        state.control.observe(RuntimeEvent::TlsHandshakeCompleted { target, elapsed_ms: 1 });
 
         let _ = DesyncGroup::new(0);
     }

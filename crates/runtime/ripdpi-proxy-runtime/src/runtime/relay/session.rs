@@ -18,6 +18,7 @@ use ripdpi_proxy_runtime_adapter::model::session::{
 
 mod evolution_feedback;
 mod fake_ttl_feedback;
+pub(super) mod first_response;
 use evolution_feedback::EvolutionFeedbackLedger;
 
 pub(super) use fake_ttl_feedback::FakeTtlFeedback;
@@ -57,10 +58,10 @@ pub(super) struct RelaySession {
     state: SessionState,
     first_response: FirstResponseOutcome,
     pending_response: Option<PendingFirstResponse>,
-    pub(super) fake_ttl_attempt: Option<FakeTtlAttempt>,
-    pub(super) server_ttl: Option<u8>,
-    pub(super) evolution_attempt: Option<EvolutionAttempt>,
-    pub(super) lua_flow: Option<std::sync::Arc<ripdpi_proxy_runtime_adapter::desync_platform::SocketLuaFlow>>,
+    fake_ttl_attempt: Option<FakeTtlAttempt>,
+    server_ttl: Option<u8>,
+    evolution_attempt: Option<EvolutionAttempt>,
+    lua_flow: Option<std::sync::Arc<ripdpi_proxy_runtime_adapter::desync_platform::SocketLuaFlow>>,
 }
 
 pub(super) struct FirstOutboundSession {
@@ -68,7 +69,7 @@ pub(super) struct FirstOutboundSession {
     first_response: FirstResponseOutcome,
     pending_response: Option<PendingFirstResponse>,
     pub(super) fake_ttl_attempt: Option<FakeTtlAttempt>,
-    pub(super) server_ttl: Option<u8>,
+    server_ttl: Option<u8>,
     pub(super) evolution_attempt: Option<EvolutionAttempt>,
     pub(super) lua_flow: Option<std::sync::Arc<ripdpi_proxy_runtime_adapter::desync_platform::SocketLuaFlow>>,
 }
@@ -115,20 +116,22 @@ impl FirstOutboundSession {
         self.first_response = FirstResponseOutcome::Rejected;
     }
 
-    pub(super) fn accept_first_response(&mut self, server_ttl: Option<u8>) {
+    fn accept_first_response(&mut self, state: &RuntimeState, server_ttl: Option<u8>) {
         self.first_response = FirstResponseOutcome::Accepted;
         self.server_ttl = server_ttl;
+        state.control.adaptive().note_evolver_answered(self.evolution_attempt);
     }
 
-    pub(super) fn neutral_first_response(&mut self) {
+    fn neutral_first_response(&mut self, state: &RuntimeState) {
         self.first_response = FirstResponseOutcome::Neutral;
+        state.control.adaptive().discard_evolver_attempt(self.evolution_attempt);
     }
 
     pub(super) fn observe_first_outbound_payload(&mut self, original_request: &[u8]) -> OutboundProgress {
         self.state.observe_outbound(original_request)
     }
 
-    pub(super) fn observe_first_response_payload(&mut self, bytes: &[u8]) -> bool {
+    fn observe_first_response_payload(&mut self, bytes: &[u8]) -> bool {
         observe_first_response_payload(&mut self.state, bytes)
     }
 
@@ -144,6 +147,14 @@ impl RelaySession {
 
     pub(super) fn permits_success(&self) -> bool {
         self.first_response.permits_success()
+    }
+
+    pub(super) fn successful_attempts(&self) -> Option<AdaptiveFeedbackAttempts> {
+        (self.permits_success() && self.has_inbound_payload()).then_some(AdaptiveFeedbackAttempts {
+            fake_ttl: self.fake_ttl_attempt,
+            server_ttl: self.server_ttl,
+            evolution: self.evolution_attempt,
+        })
     }
 
     pub(super) fn into_shared(self) -> RelaySharedSession {
@@ -163,7 +174,7 @@ impl RelaySession {
         }
     }
 
-    pub(super) fn has_inbound_payload(&self) -> bool {
+    fn has_inbound_payload(&self) -> bool {
         has_inbound_payload(&self.state)
     }
 

@@ -1,4 +1,6 @@
 use super::*;
+use ripdpi_proxy_runtime_adapter::model::session::udp_payload_classifier;
+use ripdpi_proxy_runtime_adapter::model::socks::udp_packet_parser;
 
 #[derive(Clone)]
 pub(in crate::runtime) struct UdpContext {
@@ -9,13 +11,13 @@ pub(in crate::runtime) struct UdpContext {
 }
 
 impl UdpContext {
-    pub(super) fn new(
-        group_settings: UdpGroupSettingsTable,
-        flow_limit: usize,
-        packet_parser: UdpPacketParser,
-        payload_classifier: UdpPayloadClassifier,
-    ) -> Self {
-        Self { group_settings, flow_limit, packet_parser, payload_classifier }
+    pub(super) fn new(config: &RuntimeConfig, group_settings: UdpGroupSettingsTable, flow_limit: usize) -> Self {
+        Self {
+            group_settings,
+            flow_limit,
+            packet_parser: udp_packet_parser(config),
+            payload_classifier: udp_payload_classifier(config),
+        }
     }
 }
 
@@ -81,7 +83,7 @@ impl RuntimeState {
         host: &str,
         payload: &[u8],
     ) {
-        ripdpi_proxy_runtime_adapter::model::session::encode_socks5_udp_packet_with_resolved_host_into(
+        ripdpi_proxy_runtime_adapter::model::socks::encode_socks5_udp_packet_with_resolved_host_into(
             out, target, host, payload,
         );
     }

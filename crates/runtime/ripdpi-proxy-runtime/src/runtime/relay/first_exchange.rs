@@ -3,12 +3,12 @@ use std::io::{self, Read};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Instant;
 
+use crate::runtime::state::model::payload::RuntimeFirstResponseBoundaryTracker;
 #[cfg(test)]
-use crate::runtime::state::model::config::{
+use ripdpi_proxy_runtime_adapter::model::config::{
     FirstResponseSettings, first_response_timeout as projected_first_response_timeout,
     first_response_timeout_count_limit,
 };
-use crate::runtime::state::model::payload::RuntimeFirstResponseBoundaryTracker;
 
 use super::super::routing::{classify_response_failure, note_block_signal_for_failure};
 use super::super::state::RuntimeState;

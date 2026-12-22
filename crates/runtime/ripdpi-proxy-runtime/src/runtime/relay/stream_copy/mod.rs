@@ -102,7 +102,7 @@ pub(super) fn relay_streams(
 
     let inbound_signals =
         RelayHalfSignals { peer_done: peer_done.clone(), activity: activity.clone(), freeze: freeze.clone() };
-    let timeouts = settings.group.timeouts();
+    let timeouts = settings.group.timeouts;
     let down_done = peer_done.clone();
     let down = thread::Builder::new()
         .name("ripdpi-dn".into())
@@ -169,7 +169,7 @@ pub(super) fn relay_streams(
         shutdown_relay_pair(&upstream, &client);
     }
 
-    if settings.group.drop_sack() {
+    if settings.group.drop_sack {
         let _ = relay_platform::detach_drop_sack(&upstream);
     }
 
@@ -182,7 +182,7 @@ pub(super) fn relay_streams(
     }
     relay_result?;
     let final_state = session_state.snapshot()?;
-    if !final_state.permits_success() || !final_state.has_inbound_payload() {
+    if final_state.successful_attempts().is_none() {
         session_state.finish_evolution_response(state, false)?;
     }
     Ok(final_state)

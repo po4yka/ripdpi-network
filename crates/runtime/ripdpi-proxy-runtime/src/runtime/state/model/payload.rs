@@ -1,4 +1,3 @@
-use ripdpi_proxy_runtime_adapter::model::config::FirstResponseSettings;
 use ripdpi_proxy_runtime_adapter::protocol_payload::FirstResponseBoundaryTracker;
 pub(in crate::runtime) use ripdpi_proxy_runtime_adapter::protocol_payload::tls_server_hello_version;
 #[cfg(test)]
@@ -19,10 +18,3 @@ pub(in crate::runtime) const RUNTIME_FIRST_TLS_CLIENT_HELLO_ASSEMBLY_TIMEOUT: st
     FIRST_TLS_CLIENT_HELLO_ASSEMBLY_TIMEOUT;
 #[cfg(test)]
 pub(in crate::runtime) const RUNTIME_FIRST_TLS_CLIENT_HELLO_BYTES_LIMIT: usize = FIRST_TLS_CLIENT_HELLO_BYTES_LIMIT;
-
-pub(in crate::runtime::state) fn runtime_first_response_boundary_tracker(
-    request: &[u8],
-    settings: FirstResponseSettings,
-) -> RuntimeFirstResponseBoundaryTracker {
-    FirstResponseBoundaryTracker::for_request(request, settings)
-}

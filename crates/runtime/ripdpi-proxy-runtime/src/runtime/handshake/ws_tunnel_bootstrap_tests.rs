@@ -93,7 +93,7 @@ fn dns_and_real_tls_bootstrap_share_one_budget() {
             thread::sleep(Duration::from_millis(300));
             Ok(address)
         },
-        crate::runtime::state::RelayContext::run_ws_tunnel,
+        crate::runtime::relay_context::RelayContext::run_ws_tunnel,
     );
     let elapsed = started.elapsed();
     backend.join().unwrap();
