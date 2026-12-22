@@ -692,9 +692,10 @@ mod tests {
         assert_eq!(answered[..4], [0x05, 0x02, 0x01, 0x00]);
         assert_eq!(answered[4..], ruleset_denial, "accepted credentials reach the CONNECT policy");
 
-        for (username, password) in [("session", "wrong"), ("wrong", "secret"), ("session", ""), ("", "")] {
+        let refused = [("session", "wrong"), ("wrong", "secret"), ("session", ""), ("", "")];
+        for (case, (username, password)) in refused.into_iter().enumerate() {
             let (answered, error) = authenticated_exchange(&offers_both, username, password).await;
-            assert_eq!(answered, [0x05, 0x02, 0x01, 0x01], "{username:?}/{password:?}");
+            assert_eq!(answered, [0x05, 0x02, 0x01, 0x01], "refused case {case}");
             assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         }
 
