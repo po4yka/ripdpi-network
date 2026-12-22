@@ -18,7 +18,6 @@ const WARP_CONTROL_PLANE_HOSTS: &[&str] = &[
     "consumer-masque.cloudflareclient.com",
 ];
 
-/// The runtime's loopback listener with the credentials it requires.
 fn local_upstream(warp: &ProxyUiWarpConfig) -> Result<UpstreamSocksConfig, ProxyConfigError> {
     let local_socks_ip = warp.local_socks_host.trim().parse::<IpAddr>().unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
     let local_socks_port = u16::try_from(warp.local_socks_port)
@@ -27,7 +26,6 @@ fn local_upstream(warp: &ProxyUiWarpConfig) -> Result<UpstreamSocksConfig, Proxy
         return Err(ProxyConfigError::InvalidConfig("Invalid warp.localSocksPort".to_string()));
     }
     let auth = warp.local_socks_auth.as_ref().map(|auth| {
-        // RFC 1929 carries each field behind a one-byte length.
         let valid = |value: &str| (1..=255).contains(&value.len());
         if !valid(&auth.username) || !valid(&auth.password.0) {
             return Err(ProxyConfigError::InvalidConfig("Invalid warp.localSocksAuth".to_string()));

@@ -1,10 +1,8 @@
 //! One DoT connection shared by concurrent queries (RFC 7858 3.3 pipelining).
 //!
-//! Each query keeps its own message ID unless another in-flight query on the
-//! connection uses it; then it gets a free wire ID. Replies that arrive
-//! out of order are matched by ID (RFC 7766 6.2.1.1, 7). The task that holds the
-//! reader lock reads frames for every waiter until its own reply arrives; the
-//! frame buffer lives with the connection, so no byte is lost between reads.
+//! Each query reserves a free wire ID, preferably its own. The reader matches
+//! out-of-order replies by ID for all waiters (RFC 7766 sections 6.2.1.1 and 7).
+//! The connection retains partial frames when the reader lock changes hands.
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};

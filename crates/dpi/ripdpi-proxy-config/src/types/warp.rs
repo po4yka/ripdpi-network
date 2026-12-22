@@ -62,12 +62,10 @@ pub struct ProxyUiWarpAmneziaConfig {
     pub i4: String,
     #[serde(default)]
     pub i5: String,
-    /// Base64/hex 32-byte WireGuard preshared key (`[Peer] PresharedKey`);
-    /// empty = none. WARP itself uses no PSK; a generic AmneziaWG peer may.
+    /// Optional 32-byte AmneziaWG preshared key in Base64 or hex. Leave empty for WARP.
     #[serde(default)]
     pub preshared_key: String,
-    /// `[Peer] PersistentKeepalive` in seconds; `0` disables keepalive. Defaults
-    /// to WARP's historical 25s pin when omitted.
+    /// `[Peer] PersistentKeepalive` in seconds. The default is 25 and zero disables keepalive.
     #[serde(default = "default_warp_persistent_keepalive")]
     pub persistent_keepalive: u16,
 }
@@ -140,8 +138,7 @@ pub struct ProxyUiWarpConfig {
     pub local_socks_host: String,
     #[serde(default = "default_warp_local_socks_port")]
     pub local_socks_port: i32,
-    /// Absent for a listener without auth. Input only: reports serialize this config, and the
-    /// session secret must not reach them.
+    /// Never include the loopback session credentials in serialized reports.
     #[serde(default, skip_serializing)]
     pub local_socks_auth: Option<ProxyUiWarpSocksAuth>,
 }

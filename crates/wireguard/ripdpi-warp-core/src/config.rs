@@ -32,10 +32,8 @@ pub struct ResolvedWarpRuntimeEndpoint {
     pub source: String,
 }
 
-/// `Debug` is implemented manually to redact the WireGuard `private_key`
-/// and the WARP `access_token`. A derived `Debug` would expose them to any
-/// `tracing::debug!(?config)` call or panic message that prints the runtime
-/// config. Public keys are not secrets and stay visible.
+/// Keep the custom `Debug` implementation. It redacts `private_key` and `access_token`
+/// in logs and panic messages and leaves public keys visible.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolvedWarpRuntimeConfig {
@@ -113,8 +111,7 @@ pub struct WarpManualEndpoint {
     pub port: i32,
 }
 
-/// WARP's persistent-keepalive default (seconds). WARP historically pinned the
-/// interval at 25s; this preserves that when a config omits the field.
+/// WARP uses this interval in seconds when the configuration omits the keepalive setting.
 pub(crate) const WARP_DEFAULT_PERSISTENT_KEEPALIVE: u16 = 25;
 
 fn default_warp_persistent_keepalive() -> u16 {
@@ -132,8 +129,8 @@ impl std::fmt::Debug for SecretString {
     }
 }
 
-/// RFC 1929 username/password of the runtime's loopback SOCKS listener. Android loopback is
-/// reachable by every installed app, so the app issues a fresh pair per runtime session.
+/// Other Android apps can reach the loopback listener. Use fresh RFC 1929
+/// credentials for each runtime session.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LocalSocksAuth {

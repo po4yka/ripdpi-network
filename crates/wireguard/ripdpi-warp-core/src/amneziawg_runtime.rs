@@ -201,7 +201,6 @@ pub struct AmneziaWgProfileConfig {
     pub carrier_ws_addresses: Option<Vec<String>>,
     /// Loopback SOCKS5 bind host (e.g. `127.0.0.1`).
     pub local_socks_host: String,
-    /// Loopback SOCKS5 bind port.
     pub local_socks_port: i32,
     /// When set, the SOCKS listener serves only clients that present these credentials.
     #[serde(default, skip_serializing_if = "Option::is_none")]
