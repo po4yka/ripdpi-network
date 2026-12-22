@@ -615,7 +615,7 @@ mod state_coverage_tests {
     }
 
     #[test]
-    fn state_facade_covers_routing_relay_warmup_and_failure_helpers() {
+    fn state_facade_covers_routing_and_retry_penalties() {
         let state = state();
         let target = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 443);
         let route = RuntimeConnectionRoute { group_index: 0, attempted_mask: 1, route_advances: 0 };
@@ -689,6 +689,13 @@ mod state_coverage_tests {
         );
         state.store_udp_route_hint(target, route.group_index, route.attempted_mask, Some("example.com".to_string()));
 
+        assert!(ripdpi_proxy_runtime_adapter::response_triggers::failure_penalizes_strategy(&failure));
+        assert_ne!(runtime_failure_trigger_mask(&failure), 0);
+    }
+
+    #[test]
+    fn relay_settings_cover_first_response_and_freeze_detection() {
+        let state = state();
         assert!(state.relay.group(0).is_ok());
         assert!(state.relay.rotation_seed(0).is_ok());
         assert!(state.relay.first_response_buffer_size() > 0);
@@ -722,7 +729,11 @@ mod state_coverage_tests {
             FailureClass::ConnectionFreeze
         );
         assert!(state.relay.timeouts(0).is_ok());
+    }
 
+    #[test]
+    fn warmup_classifies_probe_and_transport_errors() {
+        let state = state();
         assert!(matches!(
             runtime_classify_probe_connect_error(&io::Error::new(io::ErrorKind::TimedOut, "timeout")),
             RuntimeProbeResult::DpiFailure(_)
@@ -761,8 +772,12 @@ mod state_coverage_tests {
             ripdpi_proxy_runtime_adapter::failure::classify_warmup_closed_before_response().class,
             FailureClass::SilentDrop
         );
-        assert!(ripdpi_proxy_runtime_adapter::response_triggers::failure_penalizes_strategy(&failure));
-        assert_ne!(runtime_failure_trigger_mask(&failure), 0);
+    }
+
+    #[test]
+    fn state_classifies_transport_and_response_failures() {
+        let state = state();
+        let target = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 443);
         assert!(RuntimeState::udp_flow_timeout_failure().is_some());
         assert_eq!(
             ripdpi_proxy_runtime_adapter::failure::classify_transport_error(
