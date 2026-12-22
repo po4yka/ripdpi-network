@@ -35,17 +35,16 @@ pub use odoh::{
     OdohError, OdohPlainResponse, OdohQueryContext, OdohResolvedConfig, OdohTargetConfig,
 };
 pub use pool::{ResolverPool, ResolverPoolBuilder};
-pub use resolver::EncryptedDnsResolver;
+pub use resolver::{BoxedDnsTcpStream, DirectTcpConnection, EncryptedDnsConnectHooks, EncryptedDnsResolver};
 pub use shared_exchange::DnsExchangeGroup;
 pub use transport::{
     IpAnswerFamily, IpAnswerRecord, ensure_response_matches_query, extract_ip_answer_records, extract_ip_answers,
     extract_ip_answers_for_query, validate_dns_response_for_query,
 };
 pub use types::{
-    BoxedDnsTcpStream, DirectTcpConnection, DoqErrorKind, EncryptedDnsConnectHooks, EncryptedDnsEndpoint,
-    EncryptedDnsError, EncryptedDnsErrorKind, EncryptedDnsExchangeSuccess, EncryptedDnsProtocol,
-    EncryptedDnsSocks5Credentials, EncryptedDnsTransport, EncryptedDnsUnixPath, OdohEndpointConfig,
-    ResolverNetworkScope, ResolverOracleObservation, TlsPinVerifier, sha256_array,
+    DoqErrorKind, EncryptedDnsEndpoint, EncryptedDnsError, EncryptedDnsErrorKind, EncryptedDnsExchangeSuccess,
+    EncryptedDnsProtocol, EncryptedDnsSocks5Credentials, EncryptedDnsTransport, EncryptedDnsUnixPath,
+    OdohEndpointConfig, ResolverNetworkScope, ResolverOracleObservation, TlsPinVerifier, sha256_array,
 };
 
 // Internal re-exports for test access

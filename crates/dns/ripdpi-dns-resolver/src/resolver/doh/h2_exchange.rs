@@ -120,7 +120,7 @@ impl DohExchange<'_> {
 
 enum Opened {
     H2(DohH2Connection),
-    Http1(Box<tokio_rustls::client::TlsStream<crate::types::BoxedDnsTcpStream>>),
+    Http1(Box<tokio_rustls::client::TlsStream<crate::resolver::BoxedDnsTcpStream>>),
 }
 
 /// # Cancel safety:

@@ -4,10 +4,11 @@ use std::time::Instant;
 
 use tokio::net::TcpStream as TokioTcpStream;
 
+use super::super::connect_hooks::{BoxedDnsTcpStream, DirectTcpConnection, DirectTcpConnector};
 use super::super::state::ResolverInner;
 use super::health;
 use super::timeouts;
-use crate::types::{BoxedDnsTcpStream, DirectTcpConnection, DirectTcpConnector, EncryptedDnsError};
+use crate::types::EncryptedDnsError;
 
 pub(super) async fn connect_tokio_tcp_with_hook(
     inner: &ResolverInner,

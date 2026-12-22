@@ -9,7 +9,7 @@ use std::time::Duration;
 use boring::ssl::SslConnectorBuilder;
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use super::EncryptedDnsError;
+use crate::types::EncryptedDnsError;
 
 pub trait DnsTcpStream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T> DnsTcpStream for T where T: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -112,14 +112,14 @@ impl EncryptedDnsConnectHooks {
         self
     }
 
-    pub(crate) fn direct_tcp(&self) -> Result<Option<&Arc<DirectTcpConnector>>, EncryptedDnsError> {
+    pub(super) fn direct_tcp(&self) -> Result<Option<&Arc<DirectTcpConnector>>, EncryptedDnsError> {
         if self.direct_tcp_connector.is_none() && self.direct_tcp_connector_required {
             return Err(EncryptedDnsError::Request("direct TCP connector is required".to_string()));
         }
         Ok(self.direct_tcp_connector.as_ref())
     }
 
-    pub(crate) fn bind_direct_udp(&self, bind_addr: SocketAddr) -> io::Result<Option<UdpSocket>> {
+    pub(super) fn bind_direct_udp(&self, bind_addr: SocketAddr) -> io::Result<Option<UdpSocket>> {
         match &self.direct_udp_binder {
             Some(binder) => binder(bind_addr).map(Some),
             None if self.direct_udp_binder_required => {
@@ -129,8 +129,12 @@ impl EncryptedDnsConnectHooks {
         }
     }
 
-    pub(crate) fn dot_tls_builder(&self) -> Option<Result<SslConnectorBuilder, String>> {
-        self.dot_tls_connector_builder.as_ref().map(|build| build())
+    pub(super) fn dot_tls_builder(&self) -> Result<SslConnectorBuilder, EncryptedDnsError> {
+        match &self.dot_tls_connector_builder {
+            Some(build) => build(),
+            None => ripdpi_tls_profiles::configure_builder("chrome_stable").map_err(|error| error.to_string()),
+        }
+        .map_err(|error| EncryptedDnsError::Tls(format!("DoT TLS builder: {error}")))
     }
 }
 

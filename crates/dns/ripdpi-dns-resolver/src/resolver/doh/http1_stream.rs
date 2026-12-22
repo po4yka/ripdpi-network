@@ -12,9 +12,10 @@ use url::Url;
 use super::DohExchange;
 use super::http1_request::build_post_http1_request;
 use super::http1_response::read_doh_response;
+use crate::resolver::BoxedDnsTcpStream;
 use crate::resolver::tcp::TcpDialer;
 use crate::transport::tls_version_refused;
-use crate::types::{BoxedDnsTcpStream, EncryptedDnsError};
+use crate::types::EncryptedDnsError;
 
 impl DohExchange<'_> {
     /// # Cancel safety:

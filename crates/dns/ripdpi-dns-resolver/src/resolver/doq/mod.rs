@@ -6,11 +6,9 @@ use std::time::{Duration, Instant};
 use rustls::ClientConfig;
 use tokio::time::{Instant as Deadline, timeout};
 
-use super::EncryptedDnsResolver;
 use super::state::DoqState;
-use crate::types::{
-    DoqErrorKind, EncryptedDnsConnectHooks, EncryptedDnsEndpoint, EncryptedDnsError, EncryptedDnsTransport,
-};
+use super::{EncryptedDnsConnectHooks, EncryptedDnsResolver};
+use crate::types::{DoqErrorKind, EncryptedDnsEndpoint, EncryptedDnsError, EncryptedDnsTransport};
 
 mod errors;
 use errors::{connection_error, read_error, read_exact_error, write_error};
@@ -328,8 +326,8 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use super::{build_doq_endpoint, doq_length_prefix};
-    use crate::types::{EncryptedDnsConnectHooks, EncryptedDnsEndpoint, EncryptedDnsError, EncryptedDnsProtocol};
+    use super::{EncryptedDnsConnectHooks, build_doq_endpoint, doq_length_prefix};
+    use crate::types::{EncryptedDnsEndpoint, EncryptedDnsError, EncryptedDnsProtocol};
 
     fn doq_endpoint() -> EncryptedDnsEndpoint {
         EncryptedDnsEndpoint {

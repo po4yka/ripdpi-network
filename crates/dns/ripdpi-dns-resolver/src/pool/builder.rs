@@ -8,11 +8,10 @@ use rustls::pki_types::CertificateDer;
 
 use super::{PoolInner, ResolverPool};
 use crate::health::HealthRegistry;
-use crate::resolver::EncryptedDnsResolver;
+use crate::resolver::{EncryptedDnsConnectHooks, EncryptedDnsResolver};
 use crate::transport::DEFAULT_TIMEOUT;
 use crate::types::{
-    EncryptedDnsConnectHooks, EncryptedDnsEndpoint, EncryptedDnsError, EncryptedDnsProtocol, EncryptedDnsTransport,
-    ResolverNetworkScope,
+    EncryptedDnsEndpoint, EncryptedDnsError, EncryptedDnsProtocol, EncryptedDnsTransport, ResolverNetworkScope,
 };
 
 const DEFAULT_FALLBACK_CACHE_SIZE: usize = 8;

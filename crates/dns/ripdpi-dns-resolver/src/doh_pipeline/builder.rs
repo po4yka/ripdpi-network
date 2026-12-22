@@ -4,11 +4,9 @@ use std::time::Duration;
 
 use rustls::pki_types::CertificateDer;
 
-use crate::resolver::EncryptedDnsResolver;
+use crate::resolver::{EncryptedDnsConnectHooks, EncryptedDnsResolver};
 use crate::transport::DEFAULT_TIMEOUT;
-use crate::types::{
-    EncryptedDnsConnectHooks, EncryptedDnsEndpoint, EncryptedDnsError, EncryptedDnsProtocol, EncryptedDnsTransport,
-};
+use crate::types::{EncryptedDnsEndpoint, EncryptedDnsError, EncryptedDnsProtocol, EncryptedDnsTransport};
 
 use super::cache::LookupCache;
 use super::{DohResolverPipeline, DohResolverPipelineInner};

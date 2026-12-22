@@ -9,6 +9,7 @@ use rustls::pki_types::CertificateDer;
 use tokio::runtime::Runtime;
 use tokio::sync::Mutex as AsyncMutex;
 
+use super::EncryptedDnsConnectHooks;
 use super::connection::ConnectionPool;
 use super::dot_connection::DotConnection;
 use crate::health::HealthRegistry;
@@ -17,8 +18,8 @@ use crate::transport::{
     build_unix_doh_tls_config, normalize_endpoint,
 };
 use crate::types::{
-    DnsCryptCachedCertificate, EncryptedDnsConnectHooks, EncryptedDnsEndpoint, EncryptedDnsError, EncryptedDnsProtocol,
-    EncryptedDnsTransport, ResolverNetworkScope,
+    DnsCryptCachedCertificate, EncryptedDnsEndpoint, EncryptedDnsError, EncryptedDnsProtocol, EncryptedDnsTransport,
+    ResolverNetworkScope,
 };
 
 #[derive(Clone, Debug)]

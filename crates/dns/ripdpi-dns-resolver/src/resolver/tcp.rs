@@ -10,10 +10,10 @@ use std::net::IpAddr;
 
 use tokio::net::TcpStream as TokioTcpStream;
 
-use super::EncryptedDnsResolver;
 use super::proxy_stream::ResolverStream;
 use super::state::ResolverInner;
-use crate::types::{BoxedDnsTcpStream, EncryptedDnsError, EncryptedDnsTransport};
+use super::{BoxedDnsTcpStream, EncryptedDnsResolver};
+use crate::types::{EncryptedDnsError, EncryptedDnsTransport};
 
 impl EncryptedDnsResolver {
     pub(super) fn dialer(&self) -> TcpDialer<'_> {
@@ -175,10 +175,8 @@ mod tests {
     use tokio_rustls::TlsAcceptor;
 
     use super::*;
-    use crate::types::{
-        BoxedDnsTcpStream, EncryptedDnsConnectHooks, EncryptedDnsEndpoint, EncryptedDnsProtocol,
-        EncryptedDnsSocks5Credentials,
-    };
+    use crate::resolver::EncryptedDnsConnectHooks;
+    use crate::types::{EncryptedDnsEndpoint, EncryptedDnsProtocol, EncryptedDnsSocks5Credentials};
 
     fn turmoil_test_endpoint(host: &str, port: u16, bootstrap_ips: Vec<IpAddr>) -> EncryptedDnsEndpoint {
         EncryptedDnsEndpoint {

@@ -9,6 +9,7 @@ use crate::transport::DEFAULT_TIMEOUT;
 use crate::types::*;
 
 mod address_candidates;
+mod connect_hooks;
 mod connection;
 mod dispatch;
 mod dnscrypt_transport;
@@ -20,6 +21,7 @@ mod proxy_stream;
 mod state;
 mod tcp;
 
+pub use connect_hooks::{BoxedDnsTcpStream, DirectTcpConnection, EncryptedDnsConnectHooks};
 use state::{ResolverInner, ResolverTlsVerifiers};
 
 /// Stages after the bootstrap connects that the overall deadline gives a full

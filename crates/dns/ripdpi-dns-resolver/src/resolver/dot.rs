@@ -10,7 +10,7 @@ use super::EncryptedDnsResolver;
 use super::connection::{DotTlsStream, MAX_POOLED_IDLE_DURATION};
 use super::dot_connection::DotConnection;
 use super::proxy_stream::ResolverStream;
-use crate::types::{EncryptedDnsConnectHooks, EncryptedDnsError};
+use crate::types::EncryptedDnsError;
 
 impl EncryptedDnsResolver {
     /// Sends the query on the shared DoT connection. When a reused connection
@@ -94,7 +94,7 @@ impl EncryptedDnsResolver {
 
     /// The DoT TLS configuration; it does not depend on the bootstrap IP.
     fn dot_tls_connector(&self) -> Result<SslConnector, EncryptedDnsError> {
-        let mut builder = build_dot_connector_builder(&self.inner.connect_hooks)?;
+        let mut builder = self.inner.connect_hooks.dot_tls_builder()?;
         builder
             .set_alpn_protos(b"\x03dot")
             .map_err(|error| EncryptedDnsError::Tls(format!("DoT TLS ALPN: {error}")))?;
@@ -135,16 +135,6 @@ impl EncryptedDnsResolver {
             Err(_) => Err(EncryptedDnsError::Tls(format!("DoT TLS handshake to {tls_name} timed out"))),
         }
     }
-}
-
-fn build_dot_connector_builder(hooks: &EncryptedDnsConnectHooks) -> Result<SslConnectorBuilder, EncryptedDnsError> {
-    if let Some(built) = hooks.dot_tls_builder() {
-        return built.map_err(|error| EncryptedDnsError::Tls(format!("DoT TLS builder: {error}")));
-    }
-
-    let builder = ripdpi_tls_profiles::configure_builder("chrome_stable")
-        .map_err(|error| EncryptedDnsError::Tls(format!("DoT TLS builder: {error}")))?;
-    Ok(builder)
 }
 
 fn configure_dot_pin_callback(
