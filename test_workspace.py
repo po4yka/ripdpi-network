@@ -19,6 +19,23 @@ class NetworkWorkspaceTests(unittest.TestCase):
         }
         self.assertEqual(check_ios_crates.network_crates(metadata), {"session", "new-engine"})
 
+    def test_apple_coverage_includes_all_runtime_groups(self) -> None:
+        metadata = check_ios_crates.workspace_metadata()
+        members = check_ios_crates.network_crates(metadata)
+        expected = {
+            p["name"] for p in metadata["packages"]
+            if Path(p["manifest_path"]).is_relative_to(Path(metadata["workspace_root"]) / "crates")
+            and Path(p["manifest_path"]).parent.parent.name != "dev"
+        }
+        self.assertEqual(members, expected)
+        self.assertTrue(check_ios_crates.PLATFORM_CRATES | check_ios_crates.HOST_RUNTIME <= members)
+        for crate in sorted(check_ios_crates.HOST_RUNTIME):
+            with self.subTest(crate=crate):
+                linked = check_ios_crates.dependencies(check_ios_crates.cargo_args(
+                    crate, check_ios_crates.IOS_TARGETS[0], [],
+                ))
+                self.assertTrue(linked & check_ios_crates.PLATFORM_CRATES, "remove stale host restriction")
+
     def test_mobile_profiles_cover_protocols_and_match_relay_features(self) -> None:
         metadata = check_ios_crates.workspace_metadata()
         profile = metadata["metadata"]["ripdpi"]["protocol-profiles"]
@@ -45,7 +62,8 @@ class NetworkWorkspaceTests(unittest.TestCase):
 
     def test_ios_rejects_native_platform_and_indirect_android_dependencies(self) -> None:
         rejected = {"jni-sys", "ndk-sys", "ripdpi-privileged-ops", "ripdpi-runtime-platform",
-                    "ripdpi-tun-driver", "ripdpi-snell", "ripdpi-relay-android"}
+                    "ripdpi-tun-driver", "ripdpi-snell", "ripdpi-relay-android", "ripdpi-protect-registry",
+                    "ripdpi-proxy-runtime-adapter"}
         linked = rejected | {"ripdpi-packet-io", "ripdpi-native-protect"}
         self.assertEqual(check_ios_crates.forbidden_links(linked, {"ripdpi-snell"}), rejected)
 

@@ -1,14 +1,17 @@
 # RIPDPI network
 
-This Cargo workspace contains the network and protocol libraries used by [RIPDPI](https://github.com/po4yka/RIPDPI). Platform applications own JNI, platform services and application configuration.
+This Cargo workspace contains the network protocols, proxy, tunnel, diagnostics and runtime libraries used by [RIPDPI](https://github.com/po4yka/RIPDPI). Platform applications own JNI, platform services and application configuration.
 
 Use the toolchain in `rust-toolchain.toml`. The workspace includes the tested dependency lock, local forks, contract fixtures and licenses.
 
 ```sh
 cargo metadata --locked --format-version 1 > /dev/null
 python3 test_workspace.py
-cargo test --locked --workspace
+cargo nextest run --locked --workspace
+cargo test --locked --workspace --doc
 ```
+
+On Linux, the socket filter tests require CAP_NET_ADMIN. See the separate test commands in the [workflow](.github/workflows/ci.yml). The application checks the runtime test inputs in `contract-fixtures/runtime` against its contracts and Android library version.
 
 ## Mobile protocol profiles
 
@@ -27,7 +30,7 @@ Use a fixed revision. Cargo consumers must apply the patches from this workspace
 
 The release version comes from `workspace.package.version` in `Cargo.toml`. Update the workspace lock with each version change. The Android libraries and application have independent versions.
 
-The history was extracted from RIPDPI through commit `cbd0aef467b7c32b53ea3bc34c01acf7512c2975`. The `Upstream-Commit` trailer identifies the original commit, including changes before the workspace moved to its own directory.
+The runtime crates were imported from RIPDPI at [7d0b2e5](https://github.com/po4yka/RIPDPI/tree/7d0b2e5acc59b1a83b202fa39826126a4a700ce0/native/rust/crates). The original network history was extracted from RIPDPI through commit `cbd0aef467b7c32b53ea3bc34c01acf7512c2975`. The `Upstream-Commit` trailer identifies the original commit, including changes before the workspace moved to its own directory.
 
 ## Packet runtime
 

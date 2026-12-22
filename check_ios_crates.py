@@ -13,6 +13,16 @@ MANIFEST = WORKSPACE / "Cargo.toml"
 IOS_TARGETS = ("aarch64-apple-ios", "aarch64-apple-ios-sim")
 PLATFORM_CRATES = {
     "ripdpi-runtime-platform", "ripdpi-privileged-ops", "ripdpi-tun-driver", "ripdpi-root-helper-protocol",
+    "ripdpi-protect-registry",
+}
+HOST_RUNTIME = {
+    "ripdpi-proxy-runtime", "ripdpi-proxy-runtime-adapter", "ripdpi-proxy-runtime-desync-adapter",
+    "ripdpi-ws-bootstrap", "ripdpi-owned-fetch", "ripdpi-tunnel-session", "ripdpi-monitor-session",
+    "ripdpi-diagnostics-candidates", "ripdpi-diagnostics-classification", "ripdpi-diagnostics-dns",
+    "ripdpi-diagnostics-fat-header", "ripdpi-diagnostics-http", "ripdpi-diagnostics-probes",
+    "ripdpi-diagnostics-runner", "ripdpi-diagnostics-telegram", "ripdpi-diagnostics-tls",
+    "ripdpi-diagnostics-transport", "ripdpi-monitor-engine", "ripdpi-monitor-lane-adapter",
+    "ripdpi-monitor-proxy-runtime",
 }
 
 
@@ -30,7 +40,7 @@ def is_android_jni_dependency(name: str) -> bool:
 def forbidden_links(linked: set[str], android_only: set[str]) -> set[str]:
     return {
         name for name in linked
-        if name in android_only or name in PLATFORM_CRATES or is_android_jni_dependency(name)
+        if name in android_only or name in PLATFORM_CRATES or name in HOST_RUNTIME or is_android_jni_dependency(name)
         or name.startswith(("android-", "ripdpi-android-")) or name.endswith("-android")
     }
 
@@ -81,21 +91,22 @@ def main() -> int:
     members = network_crates(metadata)
     profile = metadata["metadata"]["ripdpi"]["protocol-profiles"]
     forbidden = set(profile["android-only"])
-    listed = sorted(members - forbidden)
-    failures = [f"{crate}: forbidden, but not a network crate" for crate in sorted(forbidden - members)]
+    excluded = forbidden | PLATFORM_CRATES | HOST_RUNTIME
+    listed = sorted(members - excluded)
+    failures = [f"{crate}: unknown excluded package" for crate in sorted(excluded - members)]
     if not listed:
         failures.append("no network crates to check")
-    checks = [(crate, []) for crate in listed]
-    checks.append(("ripdpi-relay-session", profile["relay-features"]["ios"]))
     for target in IOS_TARGETS:
-        for crate, features in checks:
-            args = cargo_args(crate, target, features)
+        checks = [cargo_args(crate, target, []) for crate in listed]
+        checks.append(cargo_args("ripdpi-relay-session", target, profile["relay-features"]["ios"]))
+        checks.append(cargo_args("ripdpi-tunnel-core", target, []) + ["--no-default-features"])
+        for args in checks:
             print(f"==> cargo check {' '.join(args)}", flush=True)
             check = subprocess.run(["cargo", "check", *args], cwd=WORKSPACE, check=False)
             if check.returncode != 0:
-                failures.append(f"{crate}: does not compile for {target} with {features}")
+                failures.append(f"cargo check {' '.join(args)} failed")
             for name in sorted(forbidden_links(dependencies(args), forbidden)):
-                failures.append(f"{crate}: links {name}, which {target} must not contain")
+                failures.append(f"cargo check {' '.join(args)} links unsupported {name}")
     for failure in failures:
         print(f"ios-check: {failure}", file=sys.stderr)
     if failures:

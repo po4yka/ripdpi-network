@@ -1,11 +1,71 @@
-# The network workspace: groups foundation, dns, protocols, wireguard and relay, the
-# test-support crates they need, and every vendored fork. Nothing here may point to a
-# path outside this directory. docs/adr/0040-network-cargo-workspace.md gives the rules.
+# Network protocols and runtime. All path dependencies stay inside this workspace.
 
 [workspace]
 resolver = "2"
 exclude = ["vendor/shadowsocks", "vendor/quinn-proto", "vendor/russh", "vendor/tungstenite", "vendor/boringtun", "vendor/smoltcp", "vendor/sysinfo"]
 members = [
+    "crates/dev/native-soak-support",
+    "crates/dev/quic-mtu-test-util",
+    "crates/diagnostics/ripdpi-diagnostics-candidates",
+    "crates/diagnostics/ripdpi-diagnostics-classification",
+    "crates/diagnostics/ripdpi-diagnostics-contracts",
+    "crates/diagnostics/ripdpi-diagnostics-dns",
+    "crates/diagnostics/ripdpi-diagnostics-fat-header",
+    "crates/diagnostics/ripdpi-diagnostics-http",
+    "crates/diagnostics/ripdpi-diagnostics-probes",
+    "crates/diagnostics/ripdpi-diagnostics-runner",
+    "crates/diagnostics/ripdpi-diagnostics-telegram",
+    "crates/diagnostics/ripdpi-diagnostics-tls",
+    "crates/diagnostics/ripdpi-diagnostics-transport",
+    "crates/diagnostics/ripdpi-monitor-engine",
+    "crates/diagnostics/ripdpi-monitor-lane-adapter",
+    "crates/diagnostics/ripdpi-monitor-proxy-runtime",
+    "crates/dpi/ripdpi-config",
+    "crates/dpi/ripdpi-desync",
+    "crates/dpi/ripdpi-desync-runtime",
+    "crates/dpi/ripdpi-protocol-detect",
+    "crates/dpi/ripdpi-proxy-config",
+    "crates/dpi/ripdpi-shared-priors",
+    "crates/dpi/ripdpi-strategy-config",
+    "crates/dpi/ripdpi-strategy-core",
+    "crates/dpi/ripdpi-strategy-http",
+    "crates/dpi/ripdpi-strategy-ipv6",
+    "crates/dpi/ripdpi-strategy-lua",
+    "crates/dpi/ripdpi-strategy-registry",
+    "crates/dpi/ripdpi-strategy-trait",
+    "crates/dpi/ripdpi-strategy-udp",
+    "crates/dpi/ripdpi-strategy-window",
+    "crates/ffi/ripdpi-ffi-support",
+    "crates/host/ripdpi-monitor-session",
+    "crates/host/ripdpi-owned-fetch",
+    "crates/host/ripdpi-proxy-telemetry",
+    "crates/host/ripdpi-quality",
+    "crates/host/ripdpi-relay-telemetry",
+    "crates/host/ripdpi-tunnel-session",
+    "crates/platform/ripdpi-capabilities",
+    "crates/platform/ripdpi-privileged-ops",
+    "crates/platform/ripdpi-protect-registry",
+    "crates/platform/ripdpi-root-helper-protocol",
+    "crates/platform/ripdpi-runtime-platform",
+    "crates/platform/ripdpi-socket-errors",
+    "crates/runtime/ripdpi-geo",
+    "crates/runtime/ripdpi-proxy-runtime",
+    "crates/runtime/ripdpi-proxy-runtime-adapter",
+    "crates/runtime/ripdpi-proxy-runtime-desync-adapter",
+    "crates/runtime/ripdpi-runtime-adaptive",
+    "crates/runtime/ripdpi-runtime-api",
+    "crates/runtime/ripdpi-runtime-decision-ports",
+    "crates/runtime/ripdpi-runtime-policy",
+    "crates/runtime/ripdpi-runtime-services",
+    "crates/runtime/ripdpi-runtime-strategy",
+    "crates/runtime/ripdpi-telemetry",
+    "crates/runtime/ripdpi-ws-bootstrap",
+    "crates/tunnel/ripdpi-flow-app-attribution",
+    "crates/tunnel/ripdpi-pcap",
+    "crates/tunnel/ripdpi-tun-driver",
+    "crates/tunnel/ripdpi-tunnel-config",
+    "crates/tunnel/ripdpi-tunnel-core",
+    "crates/tunnel/ripdpi-tunnel-intercept",
     "vendor/paste",
     "crates/dev/golden-test-support",
     "crates/dns/ripdpi-dns-resolver",
@@ -53,10 +113,86 @@ members = [
 
 [workspace.package]
 edition = "2024"
-version = "0.2.0"
+version = "0.3.0"
 license = "AGPL-3.0-only"
 
 [workspace.dependencies]
+prost-build = "0.14.6"
+protoc-bin-vendored = "3.3.0"
+native-soak-support = { path = "crates/dev/native-soak-support" }
+quic-mtu-test-util = { path = "crates/dev/quic-mtu-test-util" }
+ripdpi-proxy-config = { path = "crates/dpi/ripdpi-proxy-config", default-features = false }
+ripdpi-diagnostics-candidates = { path = "crates/diagnostics/ripdpi-diagnostics-candidates", default-features = false }
+ripdpi-diagnostics-classification = { path = "crates/diagnostics/ripdpi-diagnostics-classification" }
+ripdpi-diagnostics-contracts = { path = "crates/diagnostics/ripdpi-diagnostics-contracts", default-features = false }
+ripdpi-diagnostics-dns = { path = "crates/diagnostics/ripdpi-diagnostics-dns" }
+ripdpi-diagnostics-fat-header = { path = "crates/diagnostics/ripdpi-diagnostics-fat-header" }
+ripdpi-diagnostics-http = { path = "crates/diagnostics/ripdpi-diagnostics-http" }
+ripdpi-diagnostics-probes = { path = "crates/diagnostics/ripdpi-diagnostics-probes" }
+ripdpi-diagnostics-runner = { path = "crates/diagnostics/ripdpi-diagnostics-runner" }
+ripdpi-diagnostics-telegram = { path = "crates/diagnostics/ripdpi-diagnostics-telegram" }
+ripdpi-diagnostics-tls = { path = "crates/diagnostics/ripdpi-diagnostics-tls" }
+ripdpi-diagnostics-transport = { path = "crates/diagnostics/ripdpi-diagnostics-transport" }
+ripdpi-geo = { path = "crates/runtime/ripdpi-geo" }
+ripdpi-monitor-engine = { path = "crates/diagnostics/ripdpi-monitor-engine", default-features = false }
+ripdpi-monitor-lane-adapter = { path = "crates/diagnostics/ripdpi-monitor-lane-adapter", default-features = false }
+ripdpi-monitor-proxy-runtime = { path = "crates/diagnostics/ripdpi-monitor-proxy-runtime" }
+ripdpi-proxy-runtime-desync-adapter = { path = "crates/runtime/ripdpi-proxy-runtime-desync-adapter", default-features = false }
+ripdpi-proxy-runtime-adapter = { path = "crates/runtime/ripdpi-proxy-runtime-adapter", default-features = false }
+ripdpi-proxy-runtime = { path = "crates/runtime/ripdpi-proxy-runtime", default-features = false }
+ripdpi-quality = { path = "crates/host/ripdpi-quality" }
+ripdpi-ffi-support = { path = "crates/ffi/ripdpi-ffi-support" }
+ripdpi-relay-session = { path = "crates/relay/ripdpi-relay-session" }
+ripdpi-runtime-api = { path = "crates/runtime/ripdpi-runtime-api" }
+ripdpi-runtime-adaptive = { path = "crates/runtime/ripdpi-runtime-adaptive" }
+ripdpi-runtime-decision-ports = { path = "crates/runtime/ripdpi-runtime-decision-ports" }
+ripdpi-runtime-policy = { path = "crates/runtime/ripdpi-runtime-policy" }
+ripdpi-runtime-services = { path = "crates/runtime/ripdpi-runtime-services", default-features = false }
+ripdpi-socket-errors = { path = "crates/platform/ripdpi-socket-errors" }
+ripdpi-runtime-platform = { path = "crates/platform/ripdpi-runtime-platform", default-features = false }
+ripdpi-runtime-strategy = { path = "crates/runtime/ripdpi-runtime-strategy" }
+ripdpi-shared-priors = { path = "crates/dpi/ripdpi-shared-priors" }
+ripdpi-ws-bootstrap = { path = "crates/runtime/ripdpi-ws-bootstrap" }
+ripdpi-telemetry = { path = "crates/runtime/ripdpi-telemetry" }
+ripdpi-protect-registry = { path = "crates/platform/ripdpi-protect-registry" }
+ripdpi-flow-app-attribution = { path = "crates/tunnel/ripdpi-flow-app-attribution" }
+ripdpi-proxy-telemetry = { path = "crates/host/ripdpi-proxy-telemetry" }
+ripdpi-packet-io = { path = "crates/foundation/ripdpi-packet-io" }
+ripdpi-pcap = { path = "crates/tunnel/ripdpi-pcap" }
+ripdpi-ipfrag = { path = "crates/foundation/ripdpi-ipfrag" }
+ripdpi-session = { path = "crates/foundation/ripdpi-session" }
+ripdpi-ws-tunnel = { path = "crates/protocols/ripdpi-ws-tunnel" }
+ripdpi-config = { path = "crates/dpi/ripdpi-config", default-features = false }
+ripdpi-desync = { path = "crates/dpi/ripdpi-desync" }
+ripdpi-desync-runtime = { path = "crates/dpi/ripdpi-desync-runtime" }
+ripdpi-capabilities = { path = "crates/platform/ripdpi-capabilities", default-features = false }
+ripdpi-privileged-ops = { path = "crates/platform/ripdpi-privileged-ops", default-features = false }
+ripdpi-protocol-detect = { path = "crates/dpi/ripdpi-protocol-detect" }
+ripdpi-root-helper-protocol = { path = "crates/platform/ripdpi-root-helper-protocol" }
+ripdpi-strategy-config = { path = "crates/dpi/ripdpi-strategy-config" }
+ripdpi-strategy-core = { path = "crates/dpi/ripdpi-strategy-core" }
+ripdpi-strategy-http = { path = "crates/dpi/ripdpi-strategy-http" }
+ripdpi-strategy-ipv6 = { path = "crates/dpi/ripdpi-strategy-ipv6" }
+ripdpi-strategy-lua = { path = "crates/dpi/ripdpi-strategy-lua" }
+ripdpi-strategy-registry = { path = "crates/dpi/ripdpi-strategy-registry" }
+ripdpi-strategy-trait = { path = "crates/dpi/ripdpi-strategy-trait" }
+ripdpi-strategy-udp = { path = "crates/dpi/ripdpi-strategy-udp" }
+ripdpi-strategy-window = { path = "crates/dpi/ripdpi-strategy-window" }
+ripdpi-tun-driver = { path = "crates/tunnel/ripdpi-tun-driver" }
+ripdpi-tunnel-intercept = { path = "crates/tunnel/ripdpi-tunnel-intercept", default-features = false }
+ripdpi-tunnel-config = { path = "crates/tunnel/ripdpi-tunnel-config", default-features = false }
+ripdpi-tunnel-core = { path = "crates/tunnel/ripdpi-tunnel-core", default-features = false }
+hdrhistogram = "7"
+linkme = "0.3"
+loom = "0.7"
+maxminddb = "0.34"
+memmap2 = "0.9.12"
+mlua = "0.12"
+once_cell = "1"
+yaml_serde = "0.10.7"
+hickory-resolver = { git = "https://github.com/hickory-dns/hickory-dns.git", rev = "ac6cc706d9641ce8440bd20e2da20d51b522555f", default-features = false, features = ["tls-ring", "https-ring", "tokio", "webpki-roots"] }
+smoltcp = { path = "vendor/smoltcp", version = "0.14", default-features = false, features = ["std", "async", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp", "socket-udp"] }
+tun-rs = { version = "2.8", features = ["async"] }
 shadowsocks = { path = "vendor/shadowsocks", version = "=1.25.0", default-features = false, features = ["aead-cipher", "aead-cipher-2022", "security-replay-attack-detect"] }
 prost = "0.14.6"
 ipnet = "2.12.2"
@@ -243,6 +379,13 @@ lto = "thin"
 
 # Rows of the network groups. The application rows are in native/rust/Cargo.toml.
 [workspace.metadata.ripdpi.group-dependencies]
+platform = ["foundation"]
+dpi = ["foundation", "platform"]
+runtime = ["foundation", "dns", "dpi", "platform"]
+tunnel = ["foundation", "dns", "dpi", "platform", "runtime"]
+diagnostics = ["foundation", "dns", "dpi", "platform", "runtime"]
+ffi = []
+host = ["foundation", "dns", "protocols", "wireguard", "relay", "dpi", "platform", "runtime", "tunnel", "diagnostics", "ffi"]
 foundation = []
 dns = ["foundation"]
 protocols = ["foundation", "dns"]

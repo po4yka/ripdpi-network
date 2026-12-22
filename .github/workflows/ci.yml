@@ -12,7 +12,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: python3 test_workspace.py
       - run: cargo fmt --check
-      - run: cargo test --workspace --locked --jobs 2
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
+        with:
+          tool: cargo-nextest
+      - name: Test the workspace as the runner user
+        run: |
+          cargo nextest run --workspace --locked --build-jobs 2 --test-threads 2 -E '
+            not (package(=ripdpi-privileged-ops) and test(/::bpf_/))
+            and not (package(=ripdpi-proxy-runtime) and test(=runtime::routing::connect::post_connect::tests::strip_timestamps_does_not_replace_the_drop_sack_filter))
+            and not (binary(=network_e2e) and test(=drop_sack_and_strip_timestamps_round_trip_succeeds))'
+          cargo nextest run --workspace --locked --build-jobs 2 --run-ignored ignored-only -E 'test(startup_latency_smoke)'
+          cargo test --workspace --doc --locked --jobs 2
+      - name: Run all socket-filter tests with CAP_NET_ADMIN
+        run: |
+          python3 ci/run-linux-bpf-tests.py --suite socket-options
+          python3 ci/run-linux-bpf-tests.py --suite proxy-runtime
+          python3 ci/run-linux-bpf-tests.py --suite network-e2e
       - run: bash ci/arti/test.sh
       # This patched dependency is outside the workspace test set.
       - run: "cargo test --manifest-path vendor/russh/Cargo.toml --locked --jobs 2 --lib cipher::"

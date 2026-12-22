@@ -13,10 +13,9 @@ Specifications: [RFC 9368 sections 2.3 and 3](https://www.rfc-editor.org/rfc/rfc
 Reproduce from the repository root. The temporary example uses existing exact pinned dev dependencies; no manifest change is needed:
 
 ```sh
-mkdir -p native/rust/crates/runtime/ripdpi-proxy-runtime/examples
-cp native/rust/network/crates/foundation/ripdpi-packets/tests/fixtures/quic/compatible/generate.rs native/rust/crates/runtime/ripdpi-proxy-runtime/examples/dpi24_compatible_oracle.rs
-cd native/rust
-build-gate --lane ripdpi -- cargo run -p ripdpi-proxy-runtime --example dpi24_compatible_oracle --locked --jobs 4 -- "$PWD/crates/foundation/ripdpi-packets/tests/fixtures/quic"
+mkdir -p crates/runtime/ripdpi-proxy-runtime/examples
+cp crates/foundation/ripdpi-packets/tests/fixtures/quic/compatible/generate.rs crates/runtime/ripdpi-proxy-runtime/examples/dpi24_compatible_oracle.rs
+cargo run -p ripdpi-proxy-runtime --example dpi24_compatible_oracle --locked --jobs 4 -- "$PWD/crates/foundation/ripdpi-packets/tests/fixtures/quic"
 rm crates/runtime/ripdpi-proxy-runtime/examples/dpi24_compatible_oracle.rs
 ```
 

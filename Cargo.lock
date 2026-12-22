@@ -56,6 +56,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ahash"
+version = "0.8.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a15f179cd60c4584b8a8c596927aadc462e27f2ca70c04e0071964a73ba7a75"
+dependencies = [
+ "cfg-if",
+ "getrandom 0.3.4",
+ "once_cell",
+ "version_check",
+ "zerocopy",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -151,6 +164,12 @@ dependencies = [
  "cpufeatures 0.3.1",
  "password-hash",
 ]
+
+[[package]]
+name = "array-const-fn-init"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8bcb85e548c05d407fa6faff46b750ba287714ef32afc0f5e15b4641ffd6affb"
 
 [[package]]
 name = "arrayvec"
@@ -257,6 +276,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "async-channel"
+version = "2.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "924ed96dd52d1b75e9c1a3e6275715fd320f5f9439fb5a4a11fa51f4221158d2"
+dependencies = [
+ "concurrent-queue",
+ "event-listener-strategy",
+ "futures-core",
+ "pin-project-lite",
+]
+
+[[package]]
 name = "async-compression"
 version = "0.4.52"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -267,6 +298,12 @@ dependencies = [
  "futures-io",
  "pin-project-lite",
 ]
+
+[[package]]
+name = "async-task"
+version = "4.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b75356056920673b02621b35afd0f7dda9306d03c79a30f5c56c44cf256e3de"
 
 [[package]]
 name = "async-trait"
@@ -417,7 +454,7 @@ dependencies = [
  "regex",
  "rustc-hash",
  "shlex",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -540,6 +577,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "710f1dd022ef4e93f8a438b4ba958de7f64308434fa6a87104481645cc30068b"
 dependencies = [
  "hybrid-array",
+]
+
+[[package]]
+name = "blocking"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a70e4329df6cb94385eed412ec92375c3cdd8a6e502493d1229b6414e4036dfa"
+dependencies = [
+ "async-channel",
+ "async-task",
+ "futures-io",
+ "futures-lite",
+ "piper",
 ]
 
 [[package]]
@@ -828,7 +878,7 @@ checksum = "157a8ba7b480713b56f4c09fd13fc3e0a22a5dfab8097ba61cbc5feef950788a"
 dependencies = [
  "glob",
  "libc",
- "libloading",
+ "libloading 0.8.9",
 ]
 
 [[package]]
@@ -872,6 +922,15 @@ name = "compression-core"
 version = "0.4.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ebdda89edc534bf8d5dd2857562633b6495557e5846552ade994b99ed13c36a"
+
+[[package]]
+name = "concurrent-queue"
+version = "2.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973"
+dependencies = [
+ "crossbeam-utils",
+]
 
 [[package]]
 name = "const-oid"
@@ -972,6 +1031,24 @@ name = "critical-section"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
+
+[[package]]
+name = "crossbeam-channel"
+version = "0.5.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
+name = "crossbeam-epoch"
+version = "0.9.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
+dependencies = [
+ "crossbeam-utils",
+]
 
 [[package]]
 name = "crossbeam-queue"
@@ -1310,7 +1387,7 @@ dependencies = [
  "quote",
  "sha3",
  "strum",
- "syn 2.0.119",
+ "syn 3.0.10",
  "unicode-ident",
  "void",
 ]
@@ -1565,6 +1642,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "encoding_rs"
+version = "0.8.44"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "89253175e704ab869b04f9db224d38630e0211a53841a79181deae0889e169f5"
+dependencies = [
+ "cfg-if",
+ "core_detect",
+ "multiversion_no_op",
+ "rustversion",
+ "scopeguard",
+ "simdutf8",
+]
+
+[[package]]
 name = "enum-map"
 version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1666,6 +1757,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "event-listener-strategy"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8be9f3dfaaffdae2972880079a491a1a8bb7cbed0b8dd7a347f668b4150a3b93"
+dependencies = [
+ "event-listener",
+ "pin-project-lite",
+]
+
+[[package]]
 name = "extend"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1741,6 +1842,12 @@ name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
+
+[[package]]
+name = "fixedbitset"
+version = "0.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
 
 [[package]]
 name = "flate2"
@@ -1924,6 +2031,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed"
 
 [[package]]
+name = "futures-lite"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f78e10609fe0e0b3f4157ffab1876319b5b0db102a2c60dc4626306dc46b44ad"
+dependencies = [
+ "futures-core",
+ "pin-project-lite",
+]
+
+[[package]]
 name = "futures-macro"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1975,6 +2092,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "generator"
+version = "0.8.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9fea034181078c31c063a33da129bf8e36b8f9fbcf1441f5136e9c627a4c99a4"
+dependencies = [
+ "libc",
+ "log",
+ "windows-link 0.101.0",
+]
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1983,6 +2111,17 @@ dependencies = [
  "typenum",
  "version_check",
  "zeroize",
+]
+
+[[package]]
+name = "getifaddrs"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a542e1b7ac1f3d62c5777d430d66eca9cb59e813c46b86e29fa9ce94ff9a4810"
+dependencies = [
+ "bitflags 2.13.2",
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2061,7 +2200,7 @@ checksum = "9985c9503b412198aa4197559e9a318524ebc4519c229bfa05a535828c950b9d"
 
 [[package]]
 name = "golden-test-support"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "similar",
@@ -2182,6 +2321,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "hdrhistogram"
+version = "7.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f49d1053f4708f0af3cf9fc5bffc7e68a914a3c45becb231c80068c9c3f78bea"
+dependencies = [
+ "base64 0.22.1",
+ "byteorder",
+ "crossbeam-channel",
+ "flate2",
+ "nom 8.0.0",
+ "num-traits",
+]
+
+[[package]]
 name = "heapless"
 version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2210,6 +2363,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e712f64ec3850b98572bffac52e2c6f282b29fe6c5fa6d42334b30be438d95c1"
 
 [[package]]
+name = "hickory-net"
+version = "0.27.0-alpha.1"
+source = "git+https://github.com/hickory-dns/hickory-dns.git?rev=ac6cc706d9641ce8440bd20e2da20d51b522555f#ac6cc706d9641ce8440bd20e2da20d51b522555f"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "cfg-if",
+ "data-encoding",
+ "futures-channel",
+ "futures-io",
+ "futures-util",
+ "h2",
+ "hickory-proto",
+ "http",
+ "idna",
+ "ipnet",
+ "rand 0.10.5",
+ "rustls",
+ "thiserror 2.0.21",
+ "tinyvec",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "url",
+ "webpki-roots",
+]
+
+[[package]]
 name = "hickory-proto"
 version = "0.27.0-alpha.1"
 source = "git+https://github.com/hickory-dns/hickory-dns.git?rev=ac6cc706d9641ce8440bd20e2da20d51b522555f#ac6cc706d9641ce8440bd20e2da20d51b522555f"
@@ -2218,12 +2399,35 @@ dependencies = [
  "idna",
  "ipnet",
  "once_cell",
+ "prefix-trie",
  "rand 0.10.5",
  "ring",
  "thiserror 2.0.21",
  "tinyvec",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "hickory-resolver"
+version = "0.27.0-alpha.1"
+source = "git+https://github.com/hickory-dns/hickory-dns.git?rev=ac6cc706d9641ce8440bd20e2da20d51b522555f#ac6cc706d9641ce8440bd20e2da20d51b522555f"
+dependencies = [
+ "cfg-if",
+ "futures-util",
+ "hickory-net",
+ "hickory-proto",
+ "ipnet",
+ "moka",
+ "once_cell",
+ "parking_lot",
+ "rand 0.10.5",
+ "rustls",
+ "smallvec",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
 ]
 
 [[package]]
@@ -2424,7 +2628,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -2654,6 +2858,15 @@ name = "ipnet"
 version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "ipnetwork"
+version = "0.21.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf370abdafd54d13e54a620e8c3e1145f28e46cc9d704bc6d94414559df41763"
 
 [[package]]
 name = "iprange"
@@ -2863,6 +3076,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "libloading"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "754ca22de805bb5744484a5b151a9e1a8e837d5dc232c2d7d8c2e3492edc8b60"
+dependencies = [
+ "cfg-if",
+ "windows-link 0.2.1",
+]
+
+[[package]]
 name = "libm"
 version = "0.2.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2889,6 +3112,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "libyaml-rs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e126dda6f34391ab7b444f9922055facc83c07a910da3eb16f1e4d9c45dc777"
+
+[[package]]
 name = "linked-hash-map"
 version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2901,6 +3130,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "984fb35d06508d1e69fc91050cceba9c0b748f983e6739fa2c7a9237154c52c8"
 dependencies = [
  "linked-hash-map",
+]
+
+[[package]]
+name = "linkme"
+version = "0.3.40"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a32418c0e069ee13344374f84c2bb831175c60d6c4d0441a61a8797ced9c2387"
+dependencies = [
+ "linkme-impl",
+]
+
+[[package]]
+name = "linkme-impl"
+version = "0.3.40"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "727a35e5aafc17c085ffc275143ba03972fc5678d0736301cf8bb477e6b35d2e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -2917,7 +3166,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "local-network-fixture"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "boring",
@@ -2969,6 +3218,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "loom"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1611ddbf89dc6ae42cfbd51fc207836140130257646eab8d6d2fb16577db2d2"
+dependencies = [
+ "cfg-if",
+ "generator",
+ "scoped-tls",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "lru"
 version = "0.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2990,6 +3252,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9106e1d747ffd48e6be5bb2d97fa706ed25b144fbee4d5c02eae110cd8d6badd"
 
 [[package]]
+name = "lua-src"
+version = "551.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc850974ab58b3b4bb65ac2415a077861a1c16b087629ee01cd04ccb9c82be61"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "luajit-src"
+version = "210.7.4+c6ffc14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1db548b001f0b7da416daf0ffae963912bae6cad1799fa9f4eaba09da6dba837"
+dependencies = [
+ "cc",
+ "which",
+]
+
+[[package]]
 name = "managed"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3003,6 +3284,24 @@ checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
 dependencies = [
  "regex-automata",
 ]
+
+[[package]]
+name = "maxminddb"
+version = "0.34.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c9e49a0173dbb414d493b4120723a2a833829d7f8bf71fd80b0466fdcd17a16"
+dependencies = [
+ "ipnetwork",
+ "memchr",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "maybe-dangling"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59dbb09ed53f8e4f314e353dc6c1853ae5b4c480a668a422657804a544ea9f65"
 
 [[package]]
 name = "md-5"
@@ -3125,6 +3424,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "mlua"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b9d9ed6deb2d17dbd89b71140f7fb8c6a3e5d897cd1bbc82ffaec1658bed6983"
+dependencies = [
+ "bstr",
+ "either",
+ "libc",
+ "maybe-dangling",
+ "mlua-sys",
+ "num-traits",
+ "parking_lot",
+ "rustc-hash",
+]
+
+[[package]]
+name = "mlua-sys"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8db86de232224cf3909104dd1a2b46eaf94f0f31e137dd15f1ff185a1e54a31f"
+dependencies = [
+ "cc",
+ "cfg-if",
+ "libc",
+ "lua-src",
+ "luajit-src",
+ "pkg-config",
+]
+
+[[package]]
 name = "module-lattice"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3134,6 +3463,140 @@ dependencies = [
  "hybrid-array",
  "num-traits",
  "zeroize",
+]
+
+[[package]]
+name = "moka"
+version = "0.12.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4293f18e7567a1caf3c584855554377025c65e0aa445344d04171f5ad63d19b9"
+dependencies = [
+ "crossbeam-channel",
+ "crossbeam-epoch",
+ "crossbeam-utils",
+ "equivalent",
+ "parking_lot",
+ "portable-atomic",
+ "smallvec",
+ "tagptr",
+ "uuid",
+]
+
+[[package]]
+name = "multimap"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1d87ecb2933e8aeadb3e3a02b828fed80a7528047e68b4f424523a0981a3a084"
+
+[[package]]
+name = "multiversion_no_op"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
+
+[[package]]
+name = "native-soak-support"
+version = "0.3.0"
+dependencies = [
+ "nix 0.32.0",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "netconfig-rs"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "733ad7a1352f0748a620368f2ea5cd94f0e449c5108fbac86ace31df1601bf6f"
+dependencies = [
+ "cfg-if",
+ "core-foundation",
+ "ipnet",
+ "libc",
+ "netlink-packet-core 0.8.2",
+ "netlink-packet-route 0.25.1",
+ "netlink-sys 0.8.8",
+ "nix 0.30.1",
+ "scopeguard",
+ "system-configuration-sys",
+ "thiserror 2.0.21",
+ "widestring",
+ "windows 0.61.3",
+]
+
+[[package]]
+name = "netlink-packet-core"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b897d7bd4f0af82e68d40d0344cf37e97f9c97ddf74a098de3e4da05e96ca395"
+dependencies = [
+ "paste",
+]
+
+[[package]]
+name = "netlink-packet-core"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2d6e2daf9a8c2e21302714706860a0e6be02e03d17294ecc66b354ea7d4059dd"
+
+[[package]]
+name = "netlink-packet-route"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ec2f5b6839be2a19d7fa5aab5bc444380f6311c2b693551cb80f45caaa7b5ef"
+dependencies = [
+ "bitflags 2.13.2",
+ "libc",
+ "log",
+ "netlink-packet-core 0.8.2",
+]
+
+[[package]]
+name = "netlink-packet-route"
+version = "0.33.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59d48ffc8b73a506e1ff0878528c72668f2bfbc3d875b6be890a96be5d0d5576"
+dependencies = [
+ "bitflags 2.13.2",
+ "libc",
+ "log",
+ "netlink-packet-core 0.9.0",
+ "zerocopy",
+]
+
+[[package]]
+name = "netlink-sys"
+version = "0.8.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cd6c30ed10fa69cc491d491b85cc971f6bdeb8e7367b7cde2ee6cc878d583fae"
+dependencies = [
+ "bytes",
+ "libc",
+ "log",
+]
+
+[[package]]
+name = "netlink-sys"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c99d38e00b420df49e940fe0826e667c3dad82ac68eb4c2bbf754c1c14a83a10"
+dependencies = [
+ "bytes",
+ "libc",
+ "log",
+]
+
+[[package]]
+name = "nix"
+version = "0.30.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "74523f3a35e05aba87a1d978330aef40f67b0304ac79c1c00b294c9830543db6"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -3492,8 +3955,8 @@ dependencies = [
  "sha2",
  "thiserror 2.0.21",
  "tokio",
- "windows",
- "windows-strings",
+ "windows 0.62.2",
+ "windows-strings 0.5.1",
 ]
 
 [[package]]
@@ -3581,6 +4044,17 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "petgraph"
+version = "0.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8701b58ea97060d5e5b155d383a69952a60943f0e6dfe30b04c287beb0b27455"
+dependencies = [
+ "fixedbitset",
+ "hashbrown 0.15.5",
+ "indexmap 2.14.2",
+]
 
 [[package]]
 name = "phc"
@@ -3698,6 +4172,17 @@ name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+
+[[package]]
+name = "piper"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c835479a4443ded371d6c535cbfd8d31ad92c5d23ae9770a61bc155e4992a3c1"
+dependencies = [
+ "atomic-waker",
+ "fastrand",
+ "futures-io",
+]
 
 [[package]]
 name = "pkcs1"
@@ -3833,6 +4318,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "prefix-trie"
+version = "0.9.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3be1ea03ff63e842fa707c9cffedc9ff9fa4a0ab540af1a7693d2ff15fa03c65"
+dependencies = [
+ "array-const-fn-init",
+ "either",
+ "ipnet",
+ "num-traits",
+ "smallvec",
+]
+
+[[package]]
+name = "prettyplease"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bfe0f4c752e450fc2faf62654f1c134747922825d5b04ca717b8874f41a40c0"
+dependencies = [
+ "proc-macro2",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "primefield"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3908,6 +4416,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "prost-build"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6e4d69d0fa3e7f6f9cf6b53a0e83e4fc99ba3586f65ce166cff30bd13bb4ad2"
+dependencies = [
+ "heck",
+ "itertools",
+ "log",
+ "multimap",
+ "petgraph",
+ "prettyplease",
+ "prost",
+ "prost-types",
+ "regex",
+ "syn 3.0.10",
+ "tempfile",
+]
+
+[[package]]
 name = "prost-derive"
 version = "0.14.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3919,6 +4446,79 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "prost-types"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f29a7c4c7a84cef41a53d338a2d10d4f1b043ea5c3dde26db22ee2c9c1b1c75b"
+dependencies = [
+ "prost",
+]
+
+[[package]]
+name = "protoc-bin-vendored"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8760a25b6ff9c620324822737e468478fa092234190d2e449760344354896ed9"
+dependencies = [
+ "protoc-bin-vendored-linux-aarch_64",
+ "protoc-bin-vendored-linux-ppcle_64",
+ "protoc-bin-vendored-linux-s390_64",
+ "protoc-bin-vendored-linux-x86_32",
+ "protoc-bin-vendored-linux-x86_64",
+ "protoc-bin-vendored-macos-aarch_64",
+ "protoc-bin-vendored-macos-x86_64",
+ "protoc-bin-vendored-win32",
+]
+
+[[package]]
+name = "protoc-bin-vendored-linux-aarch_64"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "73fa2624782ca04cd44f51554566717377acd240e4c0016d757dd74fccc9324f"
+
+[[package]]
+name = "protoc-bin-vendored-linux-ppcle_64"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2417e9817fa237dab803ad4dda7357a111656e242959cc6b8f9a1a583367d42"
+
+[[package]]
+name = "protoc-bin-vendored-linux-s390_64"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4d189c34636356a46a7ed3188233dc8a88c431278cc54d4a19b096a2d270e985"
+
+[[package]]
+name = "protoc-bin-vendored-linux-x86_32"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "171e39f1e846e5f322ced1ac3b8d4cd3a3833ca24b6e5d58b3632574fe6204fa"
+
+[[package]]
+name = "protoc-bin-vendored-linux-x86_64"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "873cdcc097593432086661aa432b8078f1cd87bfb02847c332e98ae2c119e966"
+
+[[package]]
+name = "protoc-bin-vendored-macos-aarch_64"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eeb72df001783b8297847fe8f5f874ee400fd742c843d60583e8c23d96977c7f"
+
+[[package]]
+name = "protoc-bin-vendored-macos-x86_64"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b04652167eca899dda05f32f5481adeaf25c623a98ce2fc146a001cc59a2add7"
+
+[[package]]
+name = "protoc-bin-vendored-win32"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "263a3f48f01e7309e857138bd47f785585b4a005e8e56c6d2824ce91195999c3"
 
 [[package]]
 name = "psl"
@@ -3945,6 +4545,16 @@ dependencies = [
  "libc",
  "paste",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "quic-mtu-test-util"
+version = "0.3.0"
+dependencies = [
+ "quinn",
+ "rcgen",
+ "rustls",
+ "tokio",
 ]
 
 [[package]]
@@ -4339,7 +4949,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-anytls"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "boring",
  "local-network-fixture",
@@ -4355,7 +4965,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-apps-script-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -4383,8 +4993,233 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-capabilities"
+version = "0.3.0"
+
+[[package]]
+name = "ripdpi-config"
+version = "0.3.0"
+dependencies = [
+ "ipnet",
+ "ripdpi-packets",
+]
+
+[[package]]
+name = "ripdpi-desync"
+version = "0.3.0"
+dependencies = [
+ "golden-test-support",
+ "linkme",
+ "rand 0.10.5",
+ "ripdpi-config",
+ "ripdpi-ipfrag",
+ "ripdpi-packets",
+ "ripdpi-strategy-trait",
+ "ripdpi-tls-profiles",
+ "serde_json",
+]
+
+[[package]]
+name = "ripdpi-desync-runtime"
+version = "0.3.0"
+dependencies = [
+ "libc",
+ "loom",
+ "ripdpi-config",
+ "ripdpi-desync",
+ "ripdpi-ipfrag",
+ "ripdpi-packets",
+ "ripdpi-proxy-config",
+ "ripdpi-runtime-platform",
+ "ripdpi-session",
+ "socket2",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-diagnostics-candidates"
+version = "0.3.0"
+dependencies = [
+ "ripdpi-config",
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-diagnostics-dns",
+ "ripdpi-dns-resolver",
+ "ripdpi-failure-classifier",
+ "ripdpi-proxy-config",
+ "ripdpi-runtime-platform",
+ "serde_json",
+ "socket2",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-diagnostics-classification"
+version = "0.3.0"
+dependencies = [
+ "ripdpi-diagnostics-candidates",
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-failure-classifier",
+]
+
+[[package]]
+name = "ripdpi-diagnostics-contracts"
+version = "0.3.0"
+dependencies = [
+ "golden-test-support",
+ "ripdpi-proxy-config",
+ "ripdpi-telemetry",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ripdpi-diagnostics-dns"
+version = "0.3.0"
+dependencies = [
+ "hickory-proto",
+ "ipnet",
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-diagnostics-transport",
+ "ripdpi-dns-resolver",
+ "ripdpi-ech-dns",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-diagnostics-fat-header"
+version = "0.3.0"
+dependencies = [
+ "http",
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-diagnostics-http",
+ "ripdpi-diagnostics-tls",
+ "ripdpi-diagnostics-transport",
+ "rustls",
+]
+
+[[package]]
+name = "ripdpi-diagnostics-http"
+version = "0.3.0"
+dependencies = [
+ "bytes",
+ "futures",
+ "h3",
+ "h3-quinn",
+ "http",
+ "http-body-util",
+ "httparse",
+ "hyper",
+ "quic-mtu-test-util",
+ "quinn",
+ "rcgen",
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-diagnostics-tls",
+ "ripdpi-diagnostics-transport",
+ "ripdpi-failure-classifier",
+ "ripdpi-native-protect",
+ "ripdpi-protect-registry",
+ "ripdpi-tls-profiles",
+ "rustls",
+ "tokio",
+ "webpki-roots",
+]
+
+[[package]]
+name = "ripdpi-diagnostics-probes"
+version = "0.3.0"
+dependencies = [
+ "boring",
+ "futures",
+ "hickory-resolver",
+ "rcgen",
+ "ripdpi-diagnostics-classification",
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-diagnostics-http",
+ "ripdpi-failure-classifier",
+ "ripdpi-runtime-platform",
+ "ripdpi-tls-profiles",
+ "rustls",
+ "tokio",
+ "tokio-rustls",
+ "webpki-roots",
+]
+
+[[package]]
+name = "ripdpi-diagnostics-runner"
+version = "0.3.0"
+dependencies = [
+ "bytes",
+ "h3",
+ "h3-quinn",
+ "http",
+ "quinn",
+ "rcgen",
+ "ring",
+ "ripdpi-diagnostics-candidates",
+ "ripdpi-diagnostics-classification",
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-diagnostics-dns",
+ "ripdpi-diagnostics-fat-header",
+ "ripdpi-diagnostics-http",
+ "ripdpi-diagnostics-probes",
+ "ripdpi-diagnostics-tls",
+ "ripdpi-diagnostics-transport",
+ "ripdpi-dns-resolver",
+ "ripdpi-failure-classifier",
+ "ripdpi-packets",
+ "ripdpi-proxy-config",
+ "rustls",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-diagnostics-telegram"
+version = "0.3.0"
+dependencies = [
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-diagnostics-http",
+ "ripdpi-diagnostics-tls",
+ "ripdpi-diagnostics-transport",
+ "ripdpi-ws-transport-port",
+ "rustls",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-diagnostics-tls"
+version = "0.3.0"
+dependencies = [
+ "boring",
+ "md5",
+ "rcgen",
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-diagnostics-dns",
+ "ripdpi-diagnostics-transport",
+ "ripdpi-tls-profiles",
+ "rustls",
+ "tracing",
+ "webpki-roots",
+]
+
+[[package]]
+name = "ripdpi-diagnostics-transport"
+version = "0.3.0"
+dependencies = [
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-runtime-platform",
+ "ripdpi-socks5-core",
+ "ripdpi-tls-profiles",
+ "rustls",
+ "socket2",
+ "tokio",
+ "tungstenite",
+ "webpki-roots",
+]
+
+[[package]]
 name = "ripdpi-dns-morph"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "data-encoding",
  "hickory-proto",
@@ -4396,7 +5231,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-dns-resolver"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "boring",
  "bytes",
@@ -4435,7 +5270,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-ech-dns"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hickory-proto",
  "proptest",
@@ -4445,7 +5280,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-failure-classifier"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
  "ripdpi-packets",
@@ -4454,8 +5289,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-ffi-support"
+version = "0.3.0"
+dependencies = [
+ "golden-test-support",
+ "loom",
+ "serde_json",
+]
+
+[[package]]
+name = "ripdpi-flow-app-attribution"
+version = "0.3.0"
+dependencies = [
+ "lru",
+]
+
+[[package]]
+name = "ripdpi-geo"
+version = "0.3.0"
+dependencies = [
+ "arc-swap",
+ "maxminddb",
+ "memmap2",
+ "prost",
+ "prost-build",
+ "protoc-bin-vendored",
+ "regex",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ripdpi-http1-framing"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "http",
@@ -4468,7 +5334,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-hysteria2"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake2 0.11.0",
  "bytes",
@@ -4499,7 +5365,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-ipfrag"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "etherparse",
  "thiserror 2.0.21",
@@ -4507,7 +5373,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-masque"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "boring",
  "bytes",
@@ -4540,7 +5406,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-mieru"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chacha20poly1305 0.11.0",
  "ring",
@@ -4550,8 +5416,75 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-monitor-engine"
+version = "0.3.0"
+dependencies = [
+ "flume",
+ "golden-test-support",
+ "local-network-fixture",
+ "log",
+ "loom",
+ "metrics 0.25.1",
+ "native-soak-support",
+ "rcgen",
+ "ripdpi-config",
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-failure-classifier",
+ "ripdpi-monitor-lane-adapter",
+ "ripdpi-packets",
+ "ripdpi-proxy-config",
+ "ripdpi-runtime-platform",
+ "ripdpi-telemetry",
+ "ripdpi-tls-profiles",
+ "rustls",
+ "serde",
+ "serde_json",
+ "socket2",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-monitor-lane-adapter"
+version = "0.3.0"
+dependencies = [
+ "ripdpi-diagnostics-candidates",
+ "ripdpi-diagnostics-classification",
+ "ripdpi-diagnostics-dns",
+ "ripdpi-diagnostics-http",
+ "ripdpi-diagnostics-runner",
+ "ripdpi-diagnostics-telegram",
+ "ripdpi-diagnostics-tls",
+ "ripdpi-diagnostics-transport",
+]
+
+[[package]]
+name = "ripdpi-monitor-proxy-runtime"
+version = "0.3.0"
+dependencies = [
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-diagnostics-transport",
+ "ripdpi-monitor-engine",
+ "ripdpi-proxy-runtime",
+ "ripdpi-runtime-api",
+ "ripdpi-ws-transport-port",
+]
+
+[[package]]
+name = "ripdpi-monitor-session"
+version = "0.3.0"
+dependencies = [
+ "log",
+ "ripdpi-diagnostics-contracts",
+ "ripdpi-monitor-engine",
+ "ripdpi-monitor-proxy-runtime",
+ "ripdpi-native-log",
+ "ripdpi-ws-tunnel",
+]
+
+[[package]]
 name = "ripdpi-native-log"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "crossbeam-queue",
  "flume",
@@ -4564,21 +5497,52 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-native-protect"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "ripdpi-network-time"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "nix 0.32.0",
 ]
 
 [[package]]
+name = "ripdpi-owned-fetch"
+version = "0.3.0"
+dependencies = [
+ "base64 0.23.1",
+ "boring",
+ "bytes",
+ "golden-test-support",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "md5",
+ "rcgen",
+ "ripdpi-dns-resolver",
+ "ripdpi-ffi-support",
+ "ripdpi-http1-framing",
+ "ripdpi-packets",
+ "ripdpi-runtime-platform",
+ "ripdpi-tls-profiles",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-boring",
+ "tokio-rustls",
+ "url",
+ "webpki-roots",
+]
+
+[[package]]
 name = "ripdpi-packet-io"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "smoltcp",
  "tokio",
@@ -4587,7 +5551,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-packets"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aes",
  "enum-map",
@@ -4599,8 +5563,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-pcap"
+version = "0.3.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
+name = "ripdpi-privileged-ops"
+version = "0.3.0"
+dependencies = [
+ "etherparse",
+ "libc",
+ "nix 0.32.0",
+ "ripdpi-capabilities",
+ "ripdpi-ipfrag",
+ "ripdpi-packets",
+ "serde",
+ "socket2",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-protect-registry"
+version = "0.3.0"
+dependencies = [
+ "ripdpi-native-protect",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-protocol-detect"
+version = "0.3.0"
+dependencies = [
+ "aes",
+ "cipher 0.5.2",
+ "ctr",
+ "ripdpi-packets",
+ "ripdpi-strategy-trait",
+]
+
+[[package]]
 name = "ripdpi-protocol-loopback"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "quinn",
  "rcgen",
@@ -4610,8 +5615,137 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-proxy-config"
+version = "0.3.0"
+dependencies = [
+ "golden-test-support",
+ "ripdpi-config",
+ "ripdpi-packets",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ripdpi-proxy-runtime"
+version = "0.3.0"
+dependencies = [
+ "aes",
+ "base64 0.23.1",
+ "constant_time_eq 0.6.2",
+ "ctr",
+ "ipnet",
+ "libc",
+ "local-network-fixture",
+ "loom",
+ "native-soak-support",
+ "proptest",
+ "quinn",
+ "rcgen",
+ "ring",
+ "ripdpi-geo",
+ "ripdpi-packets",
+ "ripdpi-proxy-runtime-adapter",
+ "ripdpi-proxy-telemetry",
+ "ripdpi-runtime-api",
+ "ripdpi-session-limit",
+ "ripdpi-tunnel-config",
+ "ripdpi-tunnel-core",
+ "ripdpi-ws-transport-port",
+ "ripdpi-ws-tunnel",
+ "rustls",
+ "serde_json",
+ "smoltcp",
+ "socket2",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-proxy-runtime-adapter"
+version = "0.3.0"
+dependencies = [
+ "base64 0.23.1",
+ "constant_time_eq 0.6.2",
+ "libc",
+ "metrics 0.25.1",
+ "ripdpi-config",
+ "ripdpi-failure-classifier",
+ "ripdpi-packets",
+ "ripdpi-proxy-config",
+ "ripdpi-proxy-runtime-desync-adapter",
+ "ripdpi-runtime-api",
+ "ripdpi-runtime-decision-ports",
+ "ripdpi-runtime-platform",
+ "ripdpi-runtime-services",
+ "ripdpi-session",
+ "ripdpi-socks5-core",
+ "ripdpi-ws-bootstrap",
+ "socket2",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-proxy-runtime-desync-adapter"
+version = "0.3.0"
+dependencies = [
+ "libc",
+ "loom",
+ "ripdpi-config",
+ "ripdpi-desync",
+ "ripdpi-desync-runtime",
+ "ripdpi-failure-classifier",
+ "ripdpi-ipfrag",
+ "ripdpi-packets",
+ "ripdpi-protocol-detect",
+ "ripdpi-proxy-config",
+ "ripdpi-runtime-api",
+ "ripdpi-runtime-decision-ports",
+ "ripdpi-runtime-platform",
+ "ripdpi-runtime-services",
+ "ripdpi-session",
+ "ripdpi-strategy-config",
+ "ripdpi-strategy-registry",
+ "ripdpi-strategy-trait",
+ "socket2",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-proxy-telemetry"
+version = "0.3.0"
+dependencies = [
+ "arc-swap",
+ "golden-test-support",
+ "libc",
+ "ripdpi-failure-classifier",
+ "ripdpi-native-log",
+ "ripdpi-proxy-config",
+ "ripdpi-quality",
+ "ripdpi-runtime-api",
+ "ripdpi-runtime-decision-ports",
+ "ripdpi-telemetry",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "ripdpi-quality"
+version = "0.3.0"
+dependencies = [
+ "hdrhistogram",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ripdpi-relay-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "arc-swap",
  "constant_time_eq 0.6.2",
@@ -4639,7 +5773,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-relay-mux"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "golden-test-support",
  "rand 0.10.5",
@@ -4649,7 +5783,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-relay-session"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ripdpi-apps-script-core",
  "ripdpi-relay-core",
@@ -4658,8 +5792,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-relay-telemetry"
+version = "0.3.0"
+dependencies = [
+ "golden-test-support",
+ "ripdpi-native-log",
+ "ripdpi-quality",
+ "ripdpi-relay-core",
+ "ripdpi-relay-session",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "ripdpi-relay-tls-transports"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
  "nix 0.32.0",
@@ -4682,19 +5831,136 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-root-helper-protocol"
+version = "0.3.0"
+dependencies = [
+ "libc",
+ "nix 0.32.0",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ripdpi-runtime-adaptive"
+version = "0.3.0"
+dependencies = [
+ "metrics 0.25.1",
+ "ring",
+ "ripdpi-config",
+ "ripdpi-desync",
+ "ripdpi-packets",
+ "ripdpi-proxy-config",
+ "ripdpi-runtime-decision-ports",
+ "ripdpi-runtime-policy",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-runtime-api"
+version = "0.3.0"
+dependencies = [
+ "arc-swap",
+ "loom",
+ "ripdpi-failure-classifier",
+ "ripdpi-proxy-config",
+ "ripdpi-runtime-decision-ports",
+]
+
+[[package]]
+name = "ripdpi-runtime-decision-ports"
+version = "0.3.0"
+dependencies = [
+ "ripdpi-config",
+ "ripdpi-desync",
+ "ripdpi-failure-classifier",
+ "ripdpi-proxy-config",
+]
+
+[[package]]
+name = "ripdpi-runtime-platform"
+version = "0.3.0"
+dependencies = [
+ "libc",
+ "nix 0.32.0",
+ "ripdpi-capabilities",
+ "ripdpi-ipfrag",
+ "ripdpi-native-log",
+ "ripdpi-native-protect",
+ "ripdpi-packets",
+ "ripdpi-privileged-ops",
+ "ripdpi-protect-registry",
+ "ripdpi-root-helper-protocol",
+ "ripdpi-socket-errors",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "ripdpi-runtime-policy"
+version = "0.3.0"
+dependencies = [
+ "ipnet",
+ "ring",
+ "ripdpi-config",
+ "ripdpi-desync",
+ "ripdpi-failure-classifier",
+ "ripdpi-packets",
+ "ripdpi-runtime-decision-ports",
+ "ripdpi-session",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-runtime-services"
+version = "0.3.0"
+dependencies = [
+ "arc-swap",
+ "ripdpi-config",
+ "ripdpi-desync",
+ "ripdpi-failure-classifier",
+ "ripdpi-proxy-config",
+ "ripdpi-runtime-adaptive",
+ "ripdpi-runtime-api",
+ "ripdpi-runtime-policy",
+ "ripdpi-runtime-strategy",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-runtime-strategy"
+version = "0.3.0"
+dependencies = [
+ "ripdpi-config",
+ "ripdpi-desync",
+ "ripdpi-failure-classifier",
+ "ripdpi-shared-priors",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "ripdpi-session"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ripdpi-packets",
 ]
 
 [[package]]
 name = "ripdpi-session-limit"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "ripdpi-shadowsocks"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rand 0.10.5",
  "ripdpi-network-time",
@@ -4703,7 +5969,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-shadowtls"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rand 0.10.5",
  "rcgen",
@@ -4717,8 +5983,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-shared-priors"
+version = "0.3.0"
+dependencies = [
+ "base64 0.23.1",
+ "hex",
+ "rand 0.10.5",
+ "ring",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ripdpi-snell"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -4727,8 +6006,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-socket-errors"
+version = "0.3.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "ripdpi-socks5-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "log",
@@ -4742,7 +6028,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-ssh"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "ripdpi-native-protect",
@@ -4753,8 +6039,96 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-strategy-config"
+version = "0.3.0"
+dependencies = [
+ "ripdpi-config",
+ "serde",
+ "thiserror 2.0.21",
+ "toml 1.2.3+spec-1.1.0",
+ "yaml_serde",
+]
+
+[[package]]
+name = "ripdpi-strategy-core"
+version = "0.3.0"
+dependencies = [
+ "linkme",
+ "ripdpi-strategy-trait",
+]
+
+[[package]]
+name = "ripdpi-strategy-http"
+version = "0.3.0"
+dependencies = [
+ "linkme",
+ "ripdpi-strategy-trait",
+]
+
+[[package]]
+name = "ripdpi-strategy-ipv6"
+version = "0.3.0"
+dependencies = [
+ "linkme",
+ "ripdpi-strategy-config",
+ "ripdpi-strategy-registry",
+ "ripdpi-strategy-trait",
+]
+
+[[package]]
+name = "ripdpi-strategy-lua"
+version = "0.3.0"
+dependencies = [
+ "mlua",
+ "ripdpi-strategy-trait",
+ "static_assertions",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ripdpi-strategy-registry"
+version = "0.3.0"
+dependencies = [
+ "ripdpi-desync",
+ "ripdpi-strategy-config",
+ "ripdpi-strategy-core",
+ "ripdpi-strategy-http",
+ "ripdpi-strategy-ipv6",
+ "ripdpi-strategy-lua",
+ "ripdpi-strategy-trait",
+ "ripdpi-strategy-udp",
+ "ripdpi-strategy-window",
+ "static_assertions",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ripdpi-strategy-trait"
+version = "0.3.0"
+dependencies = [
+ "linkme",
+ "static_assertions",
+]
+
+[[package]]
+name = "ripdpi-strategy-udp"
+version = "0.3.0"
+dependencies = [
+ "linkme",
+ "ripdpi-strategy-trait",
+]
+
+[[package]]
+name = "ripdpi-strategy-window"
+version = "0.3.0"
+dependencies = [
+ "linkme",
+ "ripdpi-strategy-trait",
+]
+
+[[package]]
 name = "ripdpi-subprocess-protect"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "nix 0.32.0",
  "socket2",
@@ -4762,8 +6136,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-telemetry"
+version = "0.3.0"
+dependencies = [
+ "hdrhistogram",
+ "metrics 0.25.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ripdpi-tls-profiles"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "boring",
  "golden-test-support",
@@ -4780,7 +6164,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-tor"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "arti-client",
  "rustls",
@@ -4795,7 +6179,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-trojan"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "boring",
  "hex",
@@ -4810,7 +6194,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-tuic"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "local-network-fixture",
@@ -4831,8 +6215,117 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-tun-driver"
+version = "0.3.0"
+dependencies = [
+ "thiserror 2.0.21",
+ "tun-rs",
+]
+
+[[package]]
+name = "ripdpi-tunnel-config"
+version = "0.3.0"
+dependencies = [
+ "ipnet",
+ "proptest",
+ "ripdpi-packets",
+ "serde",
+ "thiserror 2.0.21",
+ "yaml_serde",
+]
+
+[[package]]
+name = "ripdpi-tunnel-core"
+version = "0.3.0"
+dependencies = [
+ "etherparse",
+ "getrandom 0.4.4",
+ "hex",
+ "hickory-proto",
+ "ipnet",
+ "libc",
+ "local-network-fixture",
+ "lru",
+ "nix 0.32.0",
+ "proptest",
+ "quinn",
+ "rcgen",
+ "ring",
+ "ripdpi-dns-resolver",
+ "ripdpi-flow-app-attribution",
+ "ripdpi-geo",
+ "ripdpi-native-protect",
+ "ripdpi-packet-io",
+ "ripdpi-packets",
+ "ripdpi-privileged-ops",
+ "ripdpi-protect-registry",
+ "ripdpi-runtime-platform",
+ "ripdpi-socket-errors",
+ "ripdpi-socks5-core",
+ "ripdpi-tun-driver",
+ "ripdpi-tunnel-config",
+ "ripdpi-tunnel-intercept",
+ "rustls",
+ "smoltcp",
+ "socket2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-test",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "turmoil",
+]
+
+[[package]]
+name = "ripdpi-tunnel-intercept"
+version = "0.3.0"
+dependencies = [
+ "etherparse",
+ "ripdpi-packets",
+ "ripdpi-protocol-detect",
+ "ripdpi-runtime-platform",
+ "ripdpi-strategy-config",
+ "ripdpi-strategy-ipv6",
+ "ripdpi-strategy-registry",
+ "ripdpi-strategy-trait",
+ "ripdpi-strategy-udp",
+ "tracing",
+]
+
+[[package]]
+name = "ripdpi-tunnel-session"
+version = "0.3.0"
+dependencies = [
+ "arc-swap",
+ "crossbeam-queue",
+ "golden-test-support",
+ "libc",
+ "log",
+ "loom",
+ "nix 0.32.0",
+ "once_cell",
+ "proptest",
+ "ripdpi-ffi-support",
+ "ripdpi-native-log",
+ "ripdpi-pcap",
+ "ripdpi-quality",
+ "ripdpi-runtime-platform",
+ "ripdpi-telemetry",
+ "ripdpi-tunnel-config",
+ "ripdpi-tunnel-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "ripdpi-vless"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "boring",
@@ -4862,7 +6355,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-warp-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -4887,7 +6380,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-warp-provisioning"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "boring",
  "bytes",
@@ -4906,7 +6399,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-wireguard-ws"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "futures",
  "getrandom 0.4.4",
@@ -4922,12 +6415,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripdpi-ws-bootstrap"
+version = "0.3.0"
+dependencies = [
+ "local-network-fixture",
+ "lru",
+ "ripdpi-dns-resolver",
+ "ripdpi-proxy-config",
+ "ripdpi-runtime-platform",
+ "ripdpi-ws-transport-port",
+ "socket2",
+ "tracing",
+]
+
+[[package]]
 name = "ripdpi-ws-transport-port"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "ripdpi-ws-tunnel"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aes",
  "boring",
@@ -4950,7 +6457,7 @@ dependencies = [
 
 [[package]]
 name = "ripdpi-xhttp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "boring",
  "bytes",
@@ -4970,6 +6477,20 @@ dependencies = [
  "tokio",
  "tokio-boring",
  "tracing",
+]
+
+[[package]]
+name = "route_manager"
+version = "0.2.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "694798681cd69a10928204225a680ad9416b081d9e9f8718d7a61e2d134da323"
+dependencies = [
+ "flume",
+ "libc",
+ "netlink-packet-core 0.9.0",
+ "netlink-packet-route 0.33.0",
+ "netlink-sys 0.9.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5156,6 +6677,7 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
+ "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
@@ -6057,8 +7579,24 @@ dependencies = [
  "ntapi",
  "objc2-core-foundation",
  "objc2-io-kit",
- "windows",
+ "windows 0.62.2",
 ]
+
+[[package]]
+name = "system-configuration-sys"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e1d1b10ced5ca923a1fcb8d03e96b8d3268065d724548c0211415ff6ac6bac4"
+dependencies = [
+ "core-foundation-sys",
+ "libc",
+]
+
+[[package]]
+name = "tagptr"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b2093cf4c8eb1e67749a6762251bc9cd836b6fc171623bd0a9d324d37af2417"
 
 [[package]]
 name = "tap"
@@ -6073,7 +7611,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -7569,6 +9107,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "tun-rs"
+version = "2.8.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c7e88c775c431acc1a7cb177bd9e0b4071392e89d3b5f12f5f98386768cb991"
+dependencies = [
+ "ahash",
+ "blocking",
+ "bytes",
+ "encoding_rs",
+ "getifaddrs",
+ "ipnet",
+ "libc",
+ "libloading 0.9.0",
+ "log",
+ "netconfig-rs",
+ "nix 0.32.0",
+ "route_manager",
+ "scopeguard",
+ "tokio",
+ "widestring",
+ "windows-sys 0.101.0",
+ "winreg",
+]
+
+[[package]]
 name = "tungstenite"
 version = "0.30.0"
 dependencies = [
@@ -7717,6 +9280,7 @@ version = "1.29.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 dependencies = [
+ "getrandom 0.4.4",
  "js-sys",
  "wasm-bindgen",
 ]
@@ -7921,6 +9485,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "which"
+version = "8.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bae2f2b2b816647a1cab1acc91f5bd20812d53cb344382635ec2181940c8034f"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "widestring"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72069c3113ab32ab29e5584db3c6ec55d416895e60715417b5b883a357c3e471"
+
+[[package]]
 name = "winapi"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7953,14 +9532,36 @@ checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
 name = "windows"
+version = "0.61.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9babd3a767a4c1aef6900409f85f5d53ce2544ccdfaa86dad48c91782c6d6893"
+dependencies = [
+ "windows-collections 0.2.0",
+ "windows-core 0.61.2",
+ "windows-future 0.2.1",
+ "windows-link 0.1.3",
+ "windows-numerics 0.2.0",
+]
+
+[[package]]
+name = "windows"
 version = "0.62.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "527fadee13e0c05939a6a05d5bd6eec6cd2e3dbd648b9f8e447c6518133d8580"
 dependencies = [
- "windows-collections",
- "windows-core",
- "windows-future",
- "windows-numerics",
+ "windows-collections 0.3.2",
+ "windows-core 0.62.2",
+ "windows-future 0.3.2",
+ "windows-numerics 0.3.1",
+]
+
+[[package]]
+name = "windows-collections"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3beeceb5e5cfd9eb1d76b381630e82c4241ccd0d27f1a39ed41b2760b255c5e8"
+dependencies = [
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -7969,7 +9570,20 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23b2d95af1a8a14a3c7367e1ed4fc9c20e0a26e79551b1454d72583c97cc6610"
 dependencies = [
- "windows-core",
+ "windows-core 0.62.2",
+]
+
+[[package]]
+name = "windows-core"
+version = "0.61.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0fdd3ddb90610c7638aa2b3a3ab2904fb9e5cdbecc643ddb3647212781c4ae3"
+dependencies = [
+ "windows-implement",
+ "windows-interface",
+ "windows-link 0.1.3",
+ "windows-result 0.3.4",
+ "windows-strings 0.4.2",
 ]
 
 [[package]]
@@ -7981,8 +9595,19 @@ dependencies = [
  "windows-implement",
  "windows-interface",
  "windows-link 0.2.1",
- "windows-result",
- "windows-strings",
+ "windows-result 0.4.1",
+ "windows-strings 0.5.1",
+]
+
+[[package]]
+name = "windows-future"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc6a41e98427b19fe4b73c550f060b59fa592d7d686537eebf9385621bfbad8e"
+dependencies = [
+ "windows-core 0.61.2",
+ "windows-link 0.1.3",
+ "windows-threading 0.1.0",
 ]
 
 [[package]]
@@ -7991,9 +9616,9 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e1d6f90251fe18a279739e78025bd6ddc52a7e22f921070ccdc67dde84c605cb"
 dependencies = [
- "windows-core",
+ "windows-core 0.62.2",
  "windows-link 0.2.1",
- "windows-threading",
+ "windows-threading 0.2.1",
 ]
 
 [[package]]
@@ -8020,6 +9645,12 @@ dependencies = [
 
 [[package]]
 name = "windows-link"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5e6ad25900d524eaabdbbb96d20b4311e1e7ae1699af4fb28c17ae66c80d798a"
+
+[[package]]
+name = "windows-link"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
@@ -8038,12 +9669,31 @@ checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
 
 [[package]]
 name = "windows-numerics"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9150af68066c4c5c07ddc0ce30421554771e528bde427614c61038bc2c92c2b1"
+dependencies = [
+ "windows-core 0.61.2",
+ "windows-link 0.1.3",
+]
+
+[[package]]
+name = "windows-numerics"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e2e40844ac143cdb44aead537bbf727de9b044e107a0f1220392177d15b0f26"
 dependencies = [
- "windows-core",
+ "windows-core 0.62.2",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-result"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56f42bd332cc6c8eac5af113fc0c1fd6a8fd2aa08a0119358686e5160d0586c6"
+dependencies = [
+ "windows-link 0.1.3",
 ]
 
 [[package]]
@@ -8053,6 +9703,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5"
 dependencies = [
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-strings"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56e6c93f3a0c3b36176cb1327a4958a0353d5d166c2a35cb268ace15e91d3b57"
+dependencies = [
+ "windows-link 0.1.3",
 ]
 
 [[package]]
@@ -8140,6 +9799,15 @@ dependencies = [
  "windows_x86_64_gnu 0.53.1",
  "windows_x86_64_gnullvm 0.53.1",
  "windows_x86_64_msvc 0.53.1",
+]
+
+[[package]]
+name = "windows-threading"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b66463ad2e0ea3bbf808b7f1d371311c80e115c0b71d60efc142cafbcfb057a6"
+dependencies = [
+ "windows-link 0.1.3",
 ]
 
 [[package]]
@@ -8266,6 +9934,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "winreg"
+version = "0.56.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
+dependencies = [
+ "cfg-if",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8326,6 +10004,19 @@ dependencies = [
  "rusticata-macros",
  "thiserror 2.0.21",
  "time",
+]
+
+[[package]]
+name = "yaml_serde"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33b729a08a9a6be689bbad3e2bf8015926db54b6622cc89c3a5f7dc174b9e918"
+dependencies = [
+ "indexmap 2.14.2",
+ "itoa",
+ "libyaml-rs",
+ "ryu",
+ "serde",
 ]
 
 [[package]]

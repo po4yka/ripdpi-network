@@ -1,0 +1,1980 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-04-20",
+  "packs": [
+    {
+      "id": "ru-independent-media",
+      "version": 1
+    },
+    {
+      "id": "ru-global-platforms",
+      "version": 1
+    },
+    {
+      "id": "ru-control",
+      "version": 2
+    },
+    {
+      "id": "ru-messaging",
+      "version": 2
+    },
+    {
+      "id": "ru-circumvention",
+      "version": 1
+    },
+    {
+      "id": "ru-throttling",
+      "version": 2
+    },
+    {
+      "id": "neutral-control",
+      "version": 6
+    },
+    {
+      "id": "domestic-control",
+      "version": 1
+    }
+  ],
+  "profiles": [
+    {
+      "id": "default",
+      "name": "Default diagnostics",
+      "version": 5,
+      "request": {
+        "profileId": "default",
+        "displayName": "Default diagnostics",
+        "kind": "CONNECTIVITY",
+        "family": "GENERAL",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": false,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [
+          {
+            "host": "www.youtube.com"
+          },
+          {
+            "host": "discord.com"
+          },
+          {
+            "host": "proton.me"
+          },
+          {
+            "host": "cloudflare.com"
+          },
+          {
+            "host": "www.google.com"
+          }
+        ],
+        "dnsTargets": [
+          {
+            "domain": "cloudflare.com"
+          },
+          {
+            "domain": "google.com"
+          },
+          {
+            "domain": "youtube.com"
+          }
+        ],
+        "tcpTargets": [
+          {
+            "id": "CF-DNS",
+            "provider": "Cloudflare DNS",
+            "ip": "1.1.1.1",
+            "port": 443,
+            "asn": "13335",
+            "sni": "cloudflare-dns.com"
+          },
+          {
+            "id": "GOOG-01",
+            "provider": "Google DNS",
+            "ip": "8.8.8.8",
+            "port": 443,
+            "asn": "15169",
+            "sni": "dns.google"
+          }
+        ],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [
+          "vk.com",
+          "dzen.ru",
+          "2gis.com"
+        ]
+      }
+    },
+    {
+      "id": "resolver-audit",
+      "name": "Resolver audit",
+      "version": 1,
+      "request": {
+        "profileId": "resolver-audit",
+        "displayName": "Resolver audit",
+        "kind": "CONNECTIVITY",
+        "family": "GENERAL",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [
+          {
+            "domain": "cloudflare.com"
+          },
+          {
+            "domain": "google.com"
+          },
+          {
+            "domain": "youtube.com"
+          }
+        ],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": []
+      }
+    },
+    {
+      "id": "selective-availability-matrix",
+      "name": "Selective availability matrix",
+      "version": 4,
+      "request": {
+        "profileId": "selective-availability-matrix",
+        "displayName": "Selective availability matrix",
+        "kind": "CONNECTIVITY",
+        "family": "WEB_CONNECTIVITY",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "regionTag": "ru",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [
+          {
+            "host": "speed.cloudflare.com",
+            "port": 443
+          },
+          {
+            "host": "proof.ovh.net",
+            "port": 443
+          }
+        ],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [],
+        "selectiveMatrix": {
+          "version": 1,
+          "catalogVersion": "ru-selective-2026-10-09",
+          "targets": [
+            {
+              "id": "yandex",
+              "label": "Yandex",
+              "url": "https://yandex.ru/robots.txt",
+              "cohort": "declared_available",
+              "infrastructureGroup": "yandex",
+              "targetClass": "domestic_hosting",
+              "destinationAsn": 13238,
+              "sourceUrl": "https://t.me/mintsifry/2603",
+              "sourceDate": "2025-09-05",
+              "lastVerifiedAt": "2026-10-09T04:20:29Z"
+            },
+            {
+              "id": "vk",
+              "label": "VK",
+              "url": "https://vk.com/robots.txt",
+              "cohort": "declared_available",
+              "infrastructureGroup": "vk",
+              "targetClass": "domestic_hosting",
+              "destinationAsn": 47541,
+              "sourceUrl": "https://t.me/mintsifry/2603",
+              "sourceDate": "2025-09-05",
+              "lastVerifiedAt": "2026-10-09T04:20:29Z"
+            },
+            {
+              "id": "selectel",
+              "label": "Selectel",
+              "url": "https://selectel.ru/robots.txt",
+              "cohort": "domestic",
+              "infrastructureGroup": "selectel",
+              "targetClass": "domestic_hosting",
+              "destinationAsn": 50340,
+              "sourceUrl": "https://selectel.ru/robots.txt",
+              "sourceDate": "2026-10-09",
+              "lastVerifiedAt": "2026-10-09T04:20:29Z"
+            },
+            {
+              "id": "timeweb",
+              "label": "Timeweb",
+              "url": "https://timeweb.com/robots.txt",
+              "cohort": "domestic",
+              "infrastructureGroup": "timeweb",
+              "targetClass": "domestic_hosting",
+              "destinationAsn": 51115,
+              "sourceUrl": "https://timeweb.com/robots.txt",
+              "sourceDate": "2026-10-09",
+              "lastVerifiedAt": "2026-10-09T04:20:29Z"
+            },
+            {
+              "id": "cloudflare",
+              "label": "Cloudflare",
+              "url": "https://speed.cloudflare.com/robots.txt",
+              "cohort": "global",
+              "infrastructureGroup": "cloudflare",
+              "targetClass": "cdn",
+              "destinationAsn": 13335,
+              "sourceUrl": "https://speed.cloudflare.com/robots.txt",
+              "sourceDate": "2026-10-09",
+              "lastVerifiedAt": "2026-10-09T04:20:29Z"
+            },
+            {
+              "id": "ovh",
+              "label": "OVHcloud",
+              "url": "https://proof.ovh.net/robots.txt",
+              "cohort": "global",
+              "infrastructureGroup": "ovhcloud",
+              "targetClass": "foreign_datacenter",
+              "destinationAsn": 16276,
+              "sourceUrl": "https://proof.ovh.net/robots.txt",
+              "sourceDate": "2026-10-09",
+              "lastVerifiedAt": "2026-10-09T04:20:29Z"
+            }
+          ],
+          "repetitions": 2,
+          "timeoutMs": 5000,
+          "maxResponseBytes": 65536
+        }
+      }
+    },
+    {
+      "id": "ip-family-connectivity",
+      "name": "IPv4, IPv6 and NAT64 connectivity",
+      "version": 1,
+      "request": {
+        "profileId": "ip-family-connectivity",
+        "displayName": "IPv4, IPv6 and NAT64 connectivity",
+        "kind": "CONNECTIVITY",
+        "family": "GENERAL",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": true,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [],
+        "ipFamilyProbe": {
+          "version": 1,
+          "ipv4Address": "1.1.1.1",
+          "ipv6Address": "2606:4700:4700::1111",
+          "port": 443,
+          "timeoutMs": 1500
+        }
+      }
+    },
+    {
+      "id": "http3-connectivity",
+      "name": "HTTP/3 connectivity",
+      "version": 2,
+      "request": {
+        "profileId": "http3-connectivity",
+        "displayName": "HTTP/3 connectivity",
+        "kind": "CONNECTIVITY",
+        "family": "GENERAL",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": true,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [],
+        "http3Probe": {
+          "version": 1,
+          "host": "www.google.com",
+          "port": 443,
+          "path": "/robots.txt",
+          "timeoutMs": 5000,
+          "maxResponseBytes": 65536
+        }
+      }
+    },
+    {
+      "id": "http3-connectivity-cloudflare",
+      "name": "HTTP/3 connectivity (Cloudflare)",
+      "version": 1,
+      "request": {
+        "profileId": "http3-connectivity-cloudflare",
+        "displayName": "HTTP/3 connectivity (Cloudflare)",
+        "kind": "CONNECTIVITY",
+        "family": "GENERAL",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": true,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [],
+        "http3Probe": {
+          "version": 1,
+          "host": "www.cloudflare.com",
+          "port": 443,
+          "path": "/cdn-cgi/trace",
+          "timeoutMs": 5000,
+          "maxResponseBytes": 65536
+        }
+      }
+    },
+    {
+      "id": "pmtu-connectivity",
+      "name": "Active packet sizes / PMTU",
+      "version": 2,
+      "request": {
+        "profileId": "pmtu-connectivity",
+        "displayName": "Active packet sizes / PMTU",
+        "kind": "CONNECTIVITY",
+        "family": "GENERAL",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": true,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [],
+        "pmtuProbe": {
+          "version": 1,
+          "host": "www.google.com",
+          "port": 443,
+          "timeoutMs": 10000,
+          "observationMs": 3000,
+          "upperBoundUdpPayloadBytes": 1472
+        }
+      }
+    },
+    {
+      "id": "pmtu-connectivity-cloudflare",
+      "name": "Active packet sizes / PMTU (Cloudflare)",
+      "version": 1,
+      "request": {
+        "profileId": "pmtu-connectivity-cloudflare",
+        "displayName": "Active packet sizes / PMTU (Cloudflare)",
+        "kind": "CONNECTIVITY",
+        "family": "GENERAL",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": true,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [],
+        "pmtuProbe": {
+          "version": 1,
+          "host": "www.cloudflare.com",
+          "port": 443,
+          "timeoutMs": 10000,
+          "observationMs": 3000,
+          "upperBoundUdpPayloadBytes": 1472
+        }
+      }
+    },
+    {
+      "id": "tls-hop-comparison",
+      "name": "TLS hop comparison",
+      "version": 1,
+      "request": {
+        "profileId": "tls-hop-comparison",
+        "displayName": "TLS hop comparison",
+        "kind": "CONNECTIVITY",
+        "family": "GENERAL",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": true,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [],
+        "tlsHopComparison": {
+          "host": "",
+          "controlSni": "",
+          "testSni": ""
+        }
+      }
+    },
+    {
+      "id": "quic-version-matrix",
+      "name": "QUIC version matrix",
+      "version": 1,
+      "request": {
+        "profileId": "quic-version-matrix",
+        "displayName": "QUIC version matrix",
+        "kind": "CONNECTIVITY",
+        "family": "GENERAL",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": true,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [],
+        "quicVersionMatrix": {
+          "host": "",
+          "controlSni": "",
+          "testSni": ""
+        }
+      }
+    },
+    {
+      "id": "verified-https-download",
+      "name": "Verified HTTPS download",
+      "version": 1,
+      "request": {
+        "profileId": "verified-https-download",
+        "displayName": "Verified HTTPS download",
+        "kind": "CONNECTIVITY",
+        "family": "WEB_CONNECTIVITY",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": []
+      }
+    },
+    {
+      "id": "verified-https-upload",
+      "name": "Verified HTTPS upload",
+      "version": 1,
+      "request": {
+        "profileId": "verified-https-upload",
+        "displayName": "Verified HTTPS upload",
+        "kind": "CONNECTIVITY",
+        "family": "WEB_CONNECTIVITY",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": []
+      }
+    },
+    {
+      "id": "ech-transfer-comparison",
+      "name": "ECH transfer comparison",
+      "version": 1,
+      "request": {
+        "profileId": "ech-transfer-comparison",
+        "displayName": "ECH transfer comparison",
+        "kind": "CONNECTIVITY",
+        "family": "WEB_CONNECTIVITY",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": []
+      }
+    },
+    {
+      "id": "http3-transfer-comparison",
+      "name": "HTTPS/TCP and HTTP/3 comparison",
+      "version": 1,
+      "request": {
+        "profileId": "http3-transfer-comparison",
+        "displayName": "HTTPS/TCP and HTTP/3 comparison",
+        "kind": "CONNECTIVITY",
+        "family": "WEB_CONNECTIVITY",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": true,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": []
+      }
+    },
+    {
+      "id": "transfer-volume-comparison",
+      "name": "Short and long HTTPS downloads",
+      "version": 1,
+      "request": {
+        "profileId": "transfer-volume-comparison",
+        "displayName": "Short and long HTTPS downloads",
+        "kind": "CONNECTIVITY",
+        "family": "WEB_CONNECTIVITY",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": true,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": []
+      }
+    },
+    {
+      "id": "automatic-probing",
+      "name": "Automatic probing",
+      "version": 8,
+      "request": {
+        "profileId": "automatic-probing",
+        "displayName": "Automatic probing",
+        "kind": "STRATEGY_PROBE",
+        "family": "AUTOMATIC_PROBING",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": false,
+          "allowBackground": true,
+          "requiresRawPath": true,
+          "probePersistencePolicy": "BACKGROUND_ONLY"
+        },
+        "packRefs": [
+          "neutral-control@6"
+        ],
+        "domainTargets": [
+          {
+            "host": "www.youtube.com",
+            "concurrencyProbe": {
+              "cohortId": "global-platform-control-v1",
+              "maxParallelism": 8
+            }
+          },
+          {
+            "host": "discord.com",
+            "concurrencyProbe": {
+              "cohortId": "global-platform-control-v1",
+              "maxParallelism": 8
+            }
+          },
+          {
+            "host": "proton.me",
+            "concurrencyProbe": {
+              "cohortId": "global-platform-control-v1",
+              "maxParallelism": 8
+            }
+          },
+          {
+            "host": "proof.ovh.net",
+            "isControl": true,
+            "controlTier": "global",
+            "httpPath": "/robots.txt"
+          },
+          {
+            "host": "speed.cloudflare.com",
+            "isControl": true,
+            "controlTier": "cdn",
+            "httpPath": "/__down?bytes=1024"
+          }
+        ],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [
+          {
+            "host": "www.youtube.com",
+            "port": 443
+          },
+          {
+            "host": "discord.com",
+            "port": 443
+          }
+        ],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [],
+        "strategyProbe": {
+          "suiteId": "quick_v1"
+        }
+      }
+    },
+    {
+      "id": "automatic-audit",
+      "name": "Automatic audit",
+      "version": 8,
+      "request": {
+        "profileId": "automatic-audit",
+        "displayName": "Automatic audit",
+        "kind": "STRATEGY_PROBE",
+        "family": "AUTOMATIC_AUDIT",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": false,
+          "allowBackground": true,
+          "requiresRawPath": true,
+          "probePersistencePolicy": "BACKGROUND_ONLY"
+        },
+        "packRefs": [
+          "neutral-control@6"
+        ],
+        "domainTargets": [
+          {
+            "host": "www.youtube.com",
+            "concurrencyProbe": {
+              "cohortId": "global-platform-control-v1",
+              "maxParallelism": 8
+            }
+          },
+          {
+            "host": "discord.com",
+            "concurrencyProbe": {
+              "cohortId": "global-platform-control-v1",
+              "maxParallelism": 8
+            }
+          },
+          {
+            "host": "proton.me",
+            "concurrencyProbe": {
+              "cohortId": "global-platform-control-v1",
+              "maxParallelism": 8
+            }
+          },
+          {
+            "host": "proof.ovh.net",
+            "isControl": true,
+            "controlTier": "global",
+            "httpPath": "/robots.txt"
+          },
+          {
+            "host": "speed.cloudflare.com",
+            "isControl": true,
+            "controlTier": "cdn",
+            "httpPath": "/__down?bytes=1024"
+          }
+        ],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [
+          {
+            "host": "www.youtube.com",
+            "port": 443
+          },
+          {
+            "host": "discord.com",
+            "port": 443
+          }
+        ],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [],
+        "strategyProbe": {
+          "suiteId": "full_matrix_v1"
+        }
+      }
+    },
+    {
+      "id": "dpi-detector-full",
+      "name": "DPI Detector Full",
+      "version": 5,
+      "request": {
+        "profileId": "dpi-detector-full",
+        "displayName": "DPI Detector Full",
+        "kind": "CONNECTIVITY",
+        "family": "GENERAL",
+        "intentBucket": "SAFE_DEFAULT",
+        "legalSafety": "SAFE",
+        "executionPolicy": {
+          "manualOnly": false,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [
+          {
+            "host": "www.instagram.com"
+          },
+          {
+            "host": "www.facebook.com"
+          },
+          {
+            "host": "x.com"
+          },
+          {
+            "host": "www.linkedin.com"
+          },
+          {
+            "host": "discord.com"
+          },
+          {
+            "host": "gateway.discord.gg"
+          },
+          {
+            "host": "media.discordapp.net"
+          },
+          {
+            "host": "www.youtube.com"
+          },
+          {
+            "host": "soundcloud.com"
+          },
+          {
+            "host": "proton.me"
+          },
+          {
+            "host": "hub.docker.com"
+          },
+          {
+            "host": "www.intel.com"
+          },
+          {
+            "host": "www.canva.com"
+          },
+          {
+            "host": "www.coursera.org"
+          },
+          {
+            "host": "aws.amazon.com"
+          },
+          {
+            "host": "www.apkmirror.com"
+          },
+          {
+            "host": "www.messenger.com"
+          },
+          {
+            "host": "www.linuxserver.io"
+          },
+          {
+            "host": "danbooru.donmai.us"
+          },
+          {
+            "host": "gelbooru.com"
+          },
+          {
+            "host": "browserleaks.com"
+          },
+          {
+            "host": "www.cdn77.com"
+          },
+          {
+            "host": "vk.ru"
+          },
+          {
+            "host": "www.google.com"
+          }
+        ],
+        "dnsTargets": [
+          {
+            "domain": "signal.org",
+            "udpServer": "8.8.8.8:53"
+          },
+          {
+            "domain": "signal.org",
+            "udpServer": "1.1.1.1:53"
+          },
+          {
+            "domain": "signal.org",
+            "udpServer": "9.9.9.9:53"
+          },
+          {
+            "domain": "signal.org",
+            "udpServer": "94.140.14.14:53"
+          },
+          {
+            "domain": "discord.com",
+            "udpServer": "8.8.8.8:53"
+          },
+          {
+            "domain": "discord.com",
+            "udpServer": "1.1.1.1:53"
+          },
+          {
+            "domain": "discord.com",
+            "udpServer": "9.9.9.9:53"
+          },
+          {
+            "domain": "discord.com",
+            "udpServer": "94.140.14.14:53"
+          },
+          {
+            "domain": "youtube.com",
+            "udpServer": "8.8.8.8:53"
+          },
+          {
+            "domain": "youtube.com",
+            "udpServer": "1.1.1.1:53"
+          },
+          {
+            "domain": "youtube.com",
+            "udpServer": "9.9.9.9:53"
+          },
+          {
+            "domain": "youtube.com",
+            "udpServer": "94.140.14.14:53"
+          },
+          {
+            "domain": "proton.me",
+            "udpServer": "8.8.8.8:53"
+          },
+          {
+            "domain": "proton.me",
+            "udpServer": "1.1.1.1:53"
+          },
+          {
+            "domain": "proton.me",
+            "udpServer": "9.9.9.9:53"
+          },
+          {
+            "domain": "proton.me",
+            "udpServer": "94.140.14.14:53"
+          },
+          {
+            "domain": "cloudflare.com",
+            "udpServer": "8.8.8.8:53"
+          },
+          {
+            "domain": "cloudflare.com",
+            "udpServer": "1.1.1.1:53"
+          },
+          {
+            "domain": "cloudflare.com",
+            "udpServer": "9.9.9.9:53"
+          },
+          {
+            "domain": "cloudflare.com",
+            "udpServer": "94.140.14.14:53"
+          }
+        ],
+        "tcpTargets": [
+          {
+            "id": "CF-DNS",
+            "provider": "Cloudflare DNS",
+            "ip": "1.1.1.1",
+            "port": 443,
+            "asn": "13335",
+            "sni": "cloudflare-dns.com"
+          },
+          {
+            "id": "GOOG-01",
+            "provider": "Google DNS",
+            "ip": "8.8.8.8",
+            "port": 443,
+            "asn": "15169",
+            "sni": "dns.google"
+          },
+          {
+            "id": "HE-02",
+            "provider": "Hetzner HTTP",
+            "ip": "185.189.229.124",
+            "port": 80,
+            "asn": "24940"
+          },
+          {
+            "id": "CDN-04",
+            "provider": "CDN77 #1 HTTP",
+            "ip": "84.17.50.100",
+            "port": 80,
+            "asn": "60068"
+          },
+          {
+            "id": "AK-03",
+            "provider": "Akamai 1 HTTP",
+            "ip": "72.246.41.5",
+            "port": 80,
+            "asn": "20940"
+          },
+          {
+            "id": "OR-05",
+            "provider": "Oracle 1 HTTP",
+            "ip": "79.72.37.28",
+            "port": 80,
+            "asn": "54253"
+          },
+          {
+            "id": "OVH-05",
+            "provider": "OVH HTTP",
+            "ip": "185.155.218.223",
+            "port": 80,
+            "asn": "16276"
+          },
+          {
+            "id": "SW-04",
+            "provider": "Scaleway 1 HTTP",
+            "ip": "163.172.223.99",
+            "port": 80,
+            "asn": "12876"
+          }
+        ],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [
+          "vk.com",
+          "2gis.com",
+          "2gis.ru",
+          "300.ya.ru",
+          "ad.adriver.ru",
+          "3475482542.mc.yandex.ru",
+          "742231.ms.ok.ru",
+          "a.wb.ru",
+          "ad.mail.ru",
+          "adm.mp.rzd.ru",
+          "akashi.vk-portal.net",
+          "alfabank.ru",
+          "web.max.ru",
+          "ams2-cdn.2gis.com",
+          "an.yandex.ru",
+          "api-maps.yandex.ru",
+          "api.2gis.ru",
+          "api.avito.ru",
+          "api.browser.yandex.com",
+          "api.browser.yandex.ru",
+          "api.events.plus.yandex.net",
+          "api.mindbox.ru",
+          "api.photo.2gis.com",
+          "api.reviews.2gis.com",
+          "avatars.mds.yandex.com",
+          "avatars.mds.yandex.net",
+          "avito.ru",
+          "banners-website.wildberries.ru",
+          "bot.gosuslugi.ru",
+          "bro-bg-store.s3.yandex.com",
+          "bro-bg-store.s3.yandex.net",
+          "bro-bg-store.s3.yandex.ru",
+          "brontp-pre.yandex.ru",
+          "browser.yandex.com",
+          "browser.yandex.ru",
+          "cargo.rzd.ru",
+          "catalog.api.2gis.com",
+          "cdn.lemanapro.ru",
+          "cdn.yandex.ru",
+          "cdnrhkgfkkpupuotntfj.svc.cdn.yandex.net",
+          "chat-prod.wildberries.ru",
+          "chat3.vtb.ru",
+          "cloud.cdn.yandex.com",
+          "cloud.cdn.yandex.net",
+          "cloud.cdn.yandex.ru",
+          "cloudcdn-ams19.cdn.yandex.net",
+          "collections.yandex.com",
+          "collections.yandex.ru",
+          "company.rzd.ru",
+          "contacts.rzd.ru",
+          "contract.gosuslugi.ru",
+          "cs.avito.ru",
+          "csp.yandex.net",
+          "d-assets.2gis.ru",
+          "disk.2gis.com",
+          "disk.rzd.ru",
+          "dmp.dmpkit.lemanapro.ru",
+          "dr.yandex.net",
+          "dr2.yandex.net",
+          "dzen.ru",
+          "egress.yandex.net",
+          "eh.vk.com",
+          "ekmp-a-51.rzd.ru",
+          "enterprise.api-maps.yandex.ru",
+          "esia.gosuslugi.ru",
+          "favorites.api.2gis.com",
+          "favicon.yandex.com",
+          "favicon.yandex.net",
+          "favicon.yandex.ru",
+          "filekeeper-vod.2gis.com",
+          "frontend.vh.yandex.ru",
+          "gosuslugi.ru",
+          "i0.photo.2gis.com",
+          "i1.photo.2gis.com",
+          "i2.photo.2gis.com",
+          "i3.photo.2gis.com",
+          "i4.photo.2gis.com",
+          "i5.photo.2gis.com",
+          "i6.photo.2gis.com",
+          "i7.photo.2gis.com",
+          "i8.photo.2gis.com",
+          "i9.photo.2gis.com",
+          "id.sber.ru",
+          "jam.api.2gis.com",
+          "keys.api.2gis.com",
+          "kiks.yandex.com",
+          "kiks.yandex.ru",
+          "lemanapro.ru",
+          "link.mp.rzd.ru",
+          "lk.gosuslugi.ru",
+          "log.strm.yandex.ru",
+          "login.vk.com",
+          "m.avito.ru",
+          "mail.yandex.com",
+          "mail.yandex.ru",
+          "map.gosuslugi.ru",
+          "mapgl.2gis.com",
+          "market.rzd.ru",
+          "mc.yandex.com",
+          "mc.yandex.ru",
+          "mddc.tinkoff.ru",
+          "mediafeeds.yandex.com",
+          "mediafeeds.yandex.ru",
+          "metrics.alfabank.ru",
+          "mp.rzd.ru",
+          "my.rzd.ru",
+          "neuro.translate.yandex.ru",
+          "novorossiya.gosuslugi.ru",
+          "ok.ru",
+          "ozon.ru",
+          "partners.gosuslugi.ru",
+          "partners.lemanapro.ru",
+          "personalization-web-stable.mindbox.ru",
+          "pos.gosuslugi.ru",
+          "privacy-cs.mail.ru",
+          "prodvizhenie.rzd.ru",
+          "public-api.reviews.2gis.com",
+          "pulse.mp.rzd.ru",
+          "queuev4.vk.com",
+          "rs.mail.ru",
+          "rzd.ru",
+          "s.vtb.ru",
+          "s0.bss.2gis.com",
+          "s1.bss.2gis.com",
+          "s3.yandex.net",
+          "sba.yandex.com",
+          "sba.yandex.net",
+          "sba.yandex.ru",
+          "secure-cloud.rzd.ru",
+          "secure.rzd.ru",
+          "sfd.gosuslugi.ru",
+          "sntr.avito.ru",
+          "speller.yandex.net",
+          "splitter.wb.ru",
+          "sso-app4.vtb.ru",
+          "sso-app5.vtb.ru",
+          "sso.dzen.ru",
+          "st-ok.cdn-vk.ru",
+          "st.avito.ru",
+          "static-mon.yandex.net",
+          "static.lemanapro.ru",
+          "stats.avito.ru",
+          "stats.vk-portal.net",
+          "storage.ape.yandex.net",
+          "strm-rad-23.strm.yandex.net",
+          "strm-spbmiran-08.strm.yandex.net",
+          "strm.yandex.net",
+          "strm.yandex.ru",
+          "styles.api.2gis.com",
+          "suggest.dzen.ru",
+          "suggest.sso.dzen.ru",
+          "surveys.yandex.ru",
+          "sync.browser.yandex.net",
+          "team.rzd.ru",
+          "ticket.rzd.ru",
+          "tile0.maps.2gis.com",
+          "tile1.maps.2gis.com",
+          "tile2.maps.2gis.com",
+          "tile3.maps.2gis.com",
+          "tile4.maps.2gis.com",
+          "top-fwz1.mail.ru",
+          "travel.rzd.ru",
+          "user-geo-data.wildberries.ru",
+          "vk-portal.net",
+          "wap.yandex.com",
+          "wap.yandex.ru",
+          "wb.ru",
+          "web-static.mindbox.ru",
+          "welcome.rzd.ru",
+          "widgets.cbonds.ru",
+          "www.avito.ru",
+          "www.gosuslugi.ru",
+          "www.ozon.ru",
+          "www.rzd.ru",
+          "www.vtb.ru",
+          "www.wildberries.ru",
+          "xapi.ozon.ru",
+          "yabro-wbplugin.edadeal.yandex.ru",
+          "yabs.yandex.ru",
+          "yandex.com",
+          "yandex.net",
+          "yandex.ru",
+          "yastatic.net",
+          "zen-yabro-morda.mediascope.mc.yandex.ru",
+          "zen.yandex.com",
+          "zen.yandex.net",
+          "zen.yandex.ru"
+        ],
+        "telegramTarget": {
+          "mediaUrl": "https://telegram.org/img/Telegram200million.png",
+          "uploadIp": "149.154.167.99",
+          "uploadPort": 443,
+          "dcEndpoints": [
+            {
+              "ip": "149.154.175.50",
+              "label": "DC1",
+              "port": 443
+            },
+            {
+              "ip": "149.154.175.50",
+              "label": "DC1",
+              "port": 80
+            },
+            {
+              "ip": "149.154.167.51",
+              "label": "DC2",
+              "port": 443
+            },
+            {
+              "ip": "149.154.167.51",
+              "label": "DC2",
+              "port": 80
+            },
+            {
+              "ip": "149.154.175.100",
+              "label": "DC3",
+              "port": 443
+            },
+            {
+              "ip": "149.154.175.100",
+              "label": "DC3",
+              "port": 80
+            },
+            {
+              "ip": "149.154.167.91",
+              "label": "DC4",
+              "port": 443
+            },
+            {
+              "ip": "149.154.167.91",
+              "label": "DC4",
+              "port": 80
+            },
+            {
+              "ip": "149.154.171.5",
+              "label": "DC5",
+              "port": 443
+            },
+            {
+              "ip": "149.154.171.5",
+              "label": "DC5",
+              "port": 80
+            }
+          ],
+          "stallTimeoutMs": 3000,
+          "totalTimeoutMs": 10000,
+          "uploadSizeBytes": 10485760
+        }
+      }
+    },
+    {
+      "id": "ru-web-connectivity",
+      "name": "Russia Web Connectivity",
+      "version": 4,
+      "request": {
+        "profileId": "ru-web-connectivity",
+        "displayName": "Russia Web Connectivity",
+        "kind": "CONNECTIVITY",
+        "family": "WEB_CONNECTIVITY",
+        "intentBucket": "MANUAL_SENSITIVE",
+        "legalSafety": "SENSITIVE",
+        "regionTag": "ru",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [
+          "ru-independent-media@1",
+          "ru-global-platforms@1",
+          "ru-control@2"
+        ],
+        "domainTargets": [
+          {
+            "host": "cloudflare.com"
+          },
+          {
+            "host": "www.google.com"
+          },
+          {
+            "host": "www.youtube.com"
+          },
+          {
+            "host": "discord.com"
+          },
+          {
+            "host": "proton.me"
+          }
+        ],
+        "dnsTargets": [
+          {
+            "domain": "cloudflare.com",
+            "udpServer": "8.8.8.8:53"
+          },
+          {
+            "domain": "cloudflare.com",
+            "udpServer": "1.1.1.1:53"
+          },
+          {
+            "domain": "google.com",
+            "udpServer": "8.8.8.8:53"
+          },
+          {
+            "domain": "google.com",
+            "udpServer": "1.1.1.1:53"
+          },
+          {
+            "domain": "youtube.com",
+            "udpServer": "8.8.8.8:53"
+          },
+          {
+            "domain": "youtube.com",
+            "udpServer": "1.1.1.1:53"
+          },
+          {
+            "domain": "discord.com",
+            "udpServer": "8.8.8.8:53"
+          },
+          {
+            "domain": "proton.me",
+            "udpServer": "1.1.1.1:53"
+          }
+        ],
+        "tcpTargets": [
+          {
+            "id": "CF-DNS",
+            "provider": "Cloudflare DNS",
+            "ip": "1.1.1.1",
+            "port": 443,
+            "asn": "13335",
+            "sni": "cloudflare-dns.com"
+          },
+          {
+            "id": "GOOG-01",
+            "provider": "Google DNS",
+            "ip": "8.8.8.8",
+            "port": 443,
+            "asn": "15169",
+            "sni": "dns.google"
+          }
+        ],
+        "quicTargets": [
+          {
+            "host": "www.youtube.com",
+            "port": 443
+          },
+          {
+            "host": "discord.com",
+            "port": 443
+          }
+        ],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [
+          "vk.com",
+          "dzen.ru",
+          "2gis.com"
+        ]
+      }
+    },
+    {
+      "id": "ru-messaging",
+      "name": "Russia Messaging Services",
+      "version": 6,
+      "request": {
+        "profileId": "ru-messaging",
+        "displayName": "Russia Messaging Services",
+        "kind": "CONNECTIVITY",
+        "family": "MESSAGING",
+        "intentBucket": "MANUAL_SENSITIVE",
+        "legalSafety": "SENSITIVE",
+        "regionTag": "ru",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [
+          "ru-messaging@2",
+          "ru-control@2"
+        ],
+        "domainTargets": [
+          {
+            "host": "telegram.org"
+          },
+          {
+            "host": "signal.org"
+          },
+          {
+            "host": "www.whatsapp.com"
+          },
+          {
+            "host": "discord.com"
+          }
+        ],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [
+          {
+            "host": "www.whatsapp.com",
+            "port": 443
+          },
+          {
+            "host": "discord.com",
+            "port": 443
+          }
+        ],
+        "serviceTargets": [
+          {
+            "id": "telegram",
+            "service": "Telegram",
+            "tcpEndpointHost": "telegram.org"
+          },
+          {
+            "id": "signal",
+            "service": "Signal",
+            "tcpEndpointHost": "signal.org"
+          },
+          {
+            "id": "whatsapp",
+            "service": "WhatsApp",
+            "tcpEndpointHost": "www.whatsapp.com"
+          },
+          {
+            "id": "discord",
+            "service": "Discord",
+            "tcpEndpointHost": "discord.com"
+          }
+        ],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [],
+        "telegramTarget": {
+          "mediaUrl": "https://telegram.org/",
+          "uploadIp": "149.154.167.51",
+          "uploadPort": 443,
+          "dcEndpoints": [
+            {
+              "ip": "149.154.175.50",
+              "label": "DC1",
+              "port": 443
+            },
+            {
+              "ip": "149.154.175.50",
+              "label": "DC1",
+              "port": 80
+            },
+            {
+              "ip": "149.154.167.51",
+              "label": "DC2",
+              "port": 443
+            },
+            {
+              "ip": "149.154.167.51",
+              "label": "DC2",
+              "port": 80
+            }
+          ],
+          "stallTimeoutMs": 3000,
+          "totalTimeoutMs": 10000,
+          "uploadSizeBytes": 10485760
+        }
+      }
+    },
+    {
+      "id": "ru-circumvention",
+      "name": "Russia Sensitive Services Reachability",
+      "version": 4,
+      "request": {
+        "profileId": "ru-circumvention",
+        "displayName": "Russia Sensitive Services Reachability",
+        "kind": "CONNECTIVITY",
+        "family": "CIRCUMVENTION",
+        "intentBucket": "MANUAL_SENSITIVE",
+        "legalSafety": "SENSITIVE",
+        "regionTag": "ru",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [
+          "ru-circumvention@1",
+          "ru-control@2"
+        ],
+        "domainTargets": [
+          {
+            "host": "telegram.org"
+          },
+          {
+            "host": "signal.org"
+          },
+          {
+            "host": "proton.me"
+          },
+          {
+            "host": "www.whatsapp.com"
+          }
+        ],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": []
+      }
+    },
+    {
+      "id": "ru-throttling",
+      "name": "Russia Throttling Check",
+      "version": 9,
+      "request": {
+        "profileId": "ru-throttling",
+        "displayName": "Russia Throttling Check",
+        "kind": "CONNECTIVITY",
+        "family": "THROTTLING",
+        "intentBucket": "MANUAL_SENSITIVE",
+        "legalSafety": "SENSITIVE",
+        "regionTag": "ru",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [
+          "ru-throttling@2",
+          "neutral-control@6",
+          "domestic-control@1"
+        ],
+        "domainTargets": [
+          {
+            "host": "www.youtube.com"
+          },
+          {
+            "host": "proof.ovh.net",
+            "isControl": true,
+            "controlTier": "global",
+            "httpPath": "/robots.txt"
+          },
+          {
+            "host": "speed.cloudflare.com",
+            "isControl": true,
+            "controlTier": "cdn",
+            "httpPath": "/__down?bytes=1024"
+          },
+          {
+            "host": "ya.ru",
+            "isControl": true,
+            "controlTier": "domestic",
+            "httpPath": "/robots.txt"
+          },
+          {
+            "host": "vk.com",
+            "isControl": true,
+            "controlTier": "domestic",
+            "httpPath": "/robots.txt"
+          }
+        ],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [
+          {
+            "id": "cloudflare-control",
+            "label": "Cloudflare Control",
+            "url": "https://speed.cloudflare.com/__down?bytes=8388608",
+            "isControl": true,
+            "windowBytes": 8388608,
+            "runs": 2
+          },
+          {
+            "id": "ovh-control",
+            "label": "OVH Control",
+            "url": "https://proof.ovh.net/files/10Mb.dat",
+            "isControl": true,
+            "windowBytes": 8388608,
+            "runs": 2
+          }
+        ],
+        "whitelistSni": []
+      }
+    },
+    {
+      "id": "path-comparison",
+      "name": "VPN vs direct path",
+      "version": 1,
+      "request": {
+        "profileId": "path-comparison",
+        "displayName": "VPN vs direct path",
+        "kind": "CONNECTIVITY",
+        "family": "GENERAL",
+        "intentBucket": "MANUAL_SENSITIVE",
+        "legalSafety": "SENSITIVE",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [],
+        "domainTargets": [],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": []
+      }
+    },
+    {
+      "id": "ru-dpi-full",
+      "name": "Russia DPI Full",
+      "version": 13,
+      "request": {
+        "profileId": "ru-dpi-full",
+        "displayName": "Russia DPI Full",
+        "kind": "CONNECTIVITY",
+        "family": "DPI_FULL",
+        "intentBucket": "MANUAL_SENSITIVE",
+        "legalSafety": "SENSITIVE",
+        "regionTag": "ru",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": false,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [
+          "ru-independent-media@1",
+          "ru-global-platforms@1",
+          "ru-messaging@2",
+          "ru-circumvention@1",
+          "ru-throttling@2",
+          "neutral-control@6"
+        ],
+        "domainTargets": [
+          {
+            "host": "cloudflare.com"
+          },
+          {
+            "host": "www.google.com"
+          },
+          {
+            "host": "www.youtube.com"
+          },
+          {
+            "host": "discord.com"
+          },
+          {
+            "host": "proton.me"
+          },
+          {
+            "host": "telegram.org"
+          },
+          {
+            "host": "signal.org"
+          },
+          {
+            "host": "www.whatsapp.com"
+          },
+          {
+            "host": "proof.ovh.net",
+            "isControl": true,
+            "controlTier": "global",
+            "httpPath": "/robots.txt"
+          },
+          {
+            "host": "speed.cloudflare.com",
+            "isControl": true,
+            "controlTier": "cdn",
+            "httpPath": "/__down?bytes=1024"
+          }
+        ],
+        "dnsTargets": [
+          {
+            "domain": "cloudflare.com",
+            "udpServer": "1.1.1.1:53"
+          },
+          {
+            "domain": "youtube.com",
+            "udpServer": "1.1.1.1:53"
+          },
+          {
+            "domain": "discord.com",
+            "udpServer": "8.8.8.8:53"
+          },
+          {
+            "domain": "signal.org",
+            "udpServer": "1.1.1.1:53"
+          },
+          {
+            "domain": "telegram.org",
+            "udpServer": "8.8.8.8:53"
+          }
+        ],
+        "tcpTargets": [
+          {
+            "id": "CF-DNS",
+            "provider": "Cloudflare DNS",
+            "ip": "1.1.1.1",
+            "port": 443,
+            "asn": "13335",
+            "sni": "cloudflare-dns.com"
+          },
+          {
+            "id": "GOOG-01",
+            "provider": "Google DNS",
+            "ip": "8.8.8.8",
+            "port": 443,
+            "asn": "15169",
+            "sni": "dns.google"
+          }
+        ],
+        "quicTargets": [
+          {
+            "host": "www.youtube.com",
+            "port": 443
+          },
+          {
+            "host": "discord.com",
+            "port": 443
+          },
+          {
+            "host": "www.whatsapp.com",
+            "port": 443
+          }
+        ],
+        "serviceTargets": [
+          {
+            "id": "telegram",
+            "service": "Telegram",
+            "tcpEndpointHost": "telegram.org"
+          },
+          {
+            "id": "signal",
+            "service": "Signal",
+            "tcpEndpointHost": "signal.org"
+          },
+          {
+            "id": "whatsapp",
+            "service": "WhatsApp",
+            "tcpEndpointHost": "www.whatsapp.com"
+          },
+          {
+            "id": "discord",
+            "service": "Discord",
+            "tcpEndpointHost": "discord.com"
+          }
+        ],
+        "circumventionTargets": [],
+        "throughputTargets": [
+          {
+            "id": "cloudflare-control",
+            "label": "Cloudflare Control",
+            "url": "https://speed.cloudflare.com/__down?bytes=8388608",
+            "isControl": true,
+            "windowBytes": 8388608,
+            "runs": 2
+          },
+          {
+            "id": "ovh-control",
+            "label": "OVH Control",
+            "url": "https://proof.ovh.net/files/10Mb.dat",
+            "isControl": true,
+            "windowBytes": 8388608,
+            "runs": 2
+          }
+        ],
+        "whitelistSni": [
+          "vk.com",
+          "dzen.ru",
+          "2gis.com"
+        ],
+        "telegramTarget": {
+          "mediaUrl": "https://telegram.org/img/Telegram200million.png",
+          "uploadIp": "149.154.167.99",
+          "uploadPort": 443,
+          "dcEndpoints": [
+            {
+              "ip": "149.154.175.50",
+              "label": "DC1",
+              "port": 443
+            },
+            {
+              "ip": "149.154.175.50",
+              "label": "DC1",
+              "port": 80
+            },
+            {
+              "ip": "149.154.167.51",
+              "label": "DC2",
+              "port": 443
+            },
+            {
+              "ip": "149.154.167.51",
+              "label": "DC2",
+              "port": 80
+            },
+            {
+              "ip": "149.154.175.100",
+              "label": "DC3",
+              "port": 443
+            },
+            {
+              "ip": "149.154.175.100",
+              "label": "DC3",
+              "port": 80
+            },
+            {
+              "ip": "149.154.167.91",
+              "label": "DC4",
+              "port": 443
+            },
+            {
+              "ip": "149.154.167.91",
+              "label": "DC4",
+              "port": 80
+            },
+            {
+              "ip": "149.154.171.5",
+              "label": "DC5",
+              "port": 443
+            },
+            {
+              "ip": "149.154.171.5",
+              "label": "DC5",
+              "port": 80
+            }
+          ],
+          "stallTimeoutMs": 3000,
+          "totalTimeoutMs": 10000,
+          "uploadSizeBytes": 10485760
+        }
+      }
+    },
+    {
+      "id": "ru-dpi-strategy",
+      "name": "Russia DPI Strategy Probe",
+      "version": 6,
+      "request": {
+        "profileId": "ru-dpi-strategy",
+        "displayName": "Russia DPI Strategy Probe",
+        "kind": "STRATEGY_PROBE",
+        "family": "AUTOMATIC_AUDIT",
+        "intentBucket": "MANUAL_SENSITIVE",
+        "legalSafety": "SENSITIVE",
+        "regionTag": "ru",
+        "executionPolicy": {
+          "manualOnly": true,
+          "allowBackground": false,
+          "requiresRawPath": true,
+          "probePersistencePolicy": "MANUAL_ONLY"
+        },
+        "packRefs": [
+          "ru-independent-media@1",
+          "ru-global-platforms@1",
+          "ru-messaging@2",
+          "ru-circumvention@1",
+          "neutral-control@6"
+        ],
+        "domainTargets": [
+          {
+            "host": "cloudflare.com"
+          },
+          {
+            "host": "www.google.com"
+          },
+          {
+            "host": "www.youtube.com"
+          },
+          {
+            "host": "discord.com"
+          },
+          {
+            "host": "proton.me"
+          },
+          {
+            "host": "telegram.org"
+          },
+          {
+            "host": "signal.org"
+          },
+          {
+            "host": "www.whatsapp.com"
+          },
+          {
+            "host": "proof.ovh.net",
+            "isControl": true,
+            "controlTier": "global",
+            "httpPath": "/robots.txt"
+          },
+          {
+            "host": "speed.cloudflare.com",
+            "isControl": true,
+            "controlTier": "cdn",
+            "httpPath": "/__down?bytes=1024"
+          }
+        ],
+        "dnsTargets": [],
+        "tcpTargets": [],
+        "quicTargets": [
+          {
+            "host": "www.youtube.com",
+            "port": 443
+          },
+          {
+            "host": "discord.com",
+            "port": 443
+          },
+          {
+            "host": "www.whatsapp.com",
+            "port": 443
+          }
+        ],
+        "serviceTargets": [],
+        "circumventionTargets": [],
+        "throughputTargets": [],
+        "whitelistSni": [],
+        "strategyProbe": {
+          "suiteId": "full_matrix_v1"
+        }
+      }
+    }
+  ]
+}

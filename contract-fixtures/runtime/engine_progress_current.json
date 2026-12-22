@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 11,
+  "sessionId": "session-1",
+  "phase": "tcp",
+  "completedSteps": 2,
+  "totalSteps": 8,
+  "message": "Testing TCP candidate",
+  "isFinished": false,
+  "latestProbeTarget": "TCP fake TLS",
+  "latestProbeOutcome": "success",
+  "strategyProbeProgress": {
+    "lane": "TCP",
+    "candidateIndex": 3,
+    "candidateTotal": 14,
+    "candidateId": "tcp_fake_tls",
+    "candidateLabel": "TCP fake TLS"
+  }
+}

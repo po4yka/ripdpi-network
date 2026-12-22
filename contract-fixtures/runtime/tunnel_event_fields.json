@@ -1,0 +1,12 @@
+[
+  "createdAt",
+  "fingerprintHash",
+  "kind",
+  "level",
+  "message",
+  "mode",
+  "policySignature",
+  "runtimeId",
+  "source",
+  "subsystem"
+]
