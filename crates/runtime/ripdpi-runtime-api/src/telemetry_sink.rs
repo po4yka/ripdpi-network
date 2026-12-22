@@ -30,6 +30,133 @@ impl std::fmt::Display for ListenerAddress {
     }
 }
 
+#[derive(Clone, Copy)]
+#[non_exhaustive]
+pub enum RuntimeEvent<'a> {
+    ListenerStarted {
+        bind_addr: ListenerAddress,
+        max_clients: usize,
+        group_count: usize,
+    },
+    ListenerStopped,
+    ClientSlotExhausted,
+    ClientAccepted,
+    ClientFinished,
+    ClientError {
+        error: &'a io::Error,
+    },
+    WsTunnelEscalation {
+        target: SocketAddr,
+        dc: u8,
+        success: bool,
+    },
+    WsTunnelFakeSniActive {
+        target: SocketAddr,
+        dc: u8,
+    },
+    RouteSelected {
+        target: SocketAddr,
+        group_index: usize,
+        host: Option<&'a str>,
+        reason: &'static str,
+    },
+    FailureClassified {
+        target: SocketAddr,
+        failure: &'a ClassifiedFailure,
+        host: Option<&'a str>,
+    },
+    RouteAdvanced {
+        target: SocketAddr,
+        previous_group_index: usize,
+        next_group_index: usize,
+        trigger: u32,
+        host: Option<&'a str>,
+    },
+    AdaptiveOverride {
+        target: SocketAddr,
+        group_index: usize,
+        trigger: u32,
+        failure_class: &'static str,
+        host: Option<&'a str>,
+        reason: &'static str,
+    },
+    UpstreamConnected {
+        upstream_addr: SocketAddr,
+        upstream_rtt_ms: Option<u64>,
+    },
+    UpstreamConnectFailed {
+        addr: SocketAddr,
+        rtt_ms: u64,
+        kind: io::ErrorKind,
+    },
+    UpstreamSocketCreated,
+    UpstreamProtectAttempted,
+    UpstreamProtectSucceeded,
+    UpstreamProtectRejected,
+    UpstreamProtectError,
+    UpstreamApplicationBytesForwarded {
+        bytes: u64,
+        epoch_ms: u64,
+    },
+    ApplicationTraffic {
+        sent: u64,
+        received: u64,
+    },
+    QuicMigrationStatus {
+        target: SocketAddr,
+        status: &'static str,
+        reason: &'static str,
+    },
+    TlsHandshakeCompleted {
+        target: SocketAddr,
+        elapsed_ms: u64,
+    },
+}
+
+impl RuntimeEvent<'_> {
+    pub fn deliver(self, sink: &dyn RuntimeTelemetrySink) {
+        match self {
+            Self::ListenerStarted { bind_addr, max_clients, group_count } => {
+                sink.on_listener_started(bind_addr, max_clients, group_count);
+            }
+            Self::ListenerStopped => sink.on_listener_stopped(),
+            Self::ClientSlotExhausted => sink.on_client_slot_exhausted(),
+            Self::ClientAccepted => sink.on_client_accepted(),
+            Self::ClientFinished => sink.on_client_finished(),
+            Self::ClientError { error } => sink.on_client_error(error),
+            Self::WsTunnelEscalation { target, dc, success } => sink.on_ws_tunnel_escalation(target, dc, success),
+            Self::WsTunnelFakeSniActive { target, dc } => sink.on_ws_tunnel_fake_sni_active(target, dc),
+            Self::RouteSelected { target, group_index, host, reason } => {
+                sink.on_route_selected(target, group_index, host, reason);
+            }
+            Self::FailureClassified { target, failure, host } => sink.on_failure_classified(target, failure, host),
+            Self::RouteAdvanced { target, previous_group_index, next_group_index, trigger, host } => {
+                sink.on_route_advanced(target, previous_group_index, next_group_index, trigger, host);
+            }
+            Self::AdaptiveOverride { target, group_index, trigger, failure_class, host, reason } => {
+                sink.on_adaptive_override(target, group_index, trigger, failure_class, host, reason);
+            }
+            Self::UpstreamConnected { upstream_addr, upstream_rtt_ms } => {
+                sink.on_upstream_connected(upstream_addr, upstream_rtt_ms);
+            }
+            Self::UpstreamConnectFailed { addr, rtt_ms, kind } => sink.on_upstream_connect_failed(addr, rtt_ms, kind),
+            Self::UpstreamSocketCreated => sink.on_upstream_socket_created(),
+            Self::UpstreamProtectAttempted => sink.on_upstream_protect_attempted(),
+            Self::UpstreamProtectSucceeded => sink.on_upstream_protect_succeeded(),
+            Self::UpstreamProtectRejected => sink.on_upstream_protect_rejected(),
+            Self::UpstreamProtectError => sink.on_upstream_protect_error(),
+            Self::UpstreamApplicationBytesForwarded { bytes, epoch_ms } => {
+                sink.on_upstream_application_bytes_forwarded(bytes, epoch_ms);
+            }
+            Self::ApplicationTraffic { sent, received } => sink.on_application_traffic(sent, received),
+            Self::QuicMigrationStatus { target, status, reason } => {
+                sink.on_quic_migration_status(target, status, reason);
+            }
+            Self::TlsHandshakeCompleted { target, elapsed_ms } => sink.on_tls_handshake_completed(target, elapsed_ms),
+        }
+    }
+}
+
 /// Per-event telemetry port for a running proxy.
 ///
 /// Required methods cover the listener/client/route lifecycle; the

@@ -72,6 +72,73 @@ pub ripdpi_runtime_api::ListenerAddress::Tcp(core::net::socket_addr::SocketAddr)
 pub ripdpi_runtime_api::ListenerAddress::Unix
 impl core::fmt::Display for ripdpi_runtime_api::ListenerAddress
 pub fn ripdpi_runtime_api::ListenerAddress::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum ripdpi_runtime_api::RuntimeEvent<'a>
+pub ripdpi_runtime_api::RuntimeEvent::AdaptiveOverride
+pub ripdpi_runtime_api::RuntimeEvent::AdaptiveOverride::failure_class: &'static str
+pub ripdpi_runtime_api::RuntimeEvent::AdaptiveOverride::group_index: usize
+pub ripdpi_runtime_api::RuntimeEvent::AdaptiveOverride::host: core::option::Option<&'a str>
+pub ripdpi_runtime_api::RuntimeEvent::AdaptiveOverride::reason: &'static str
+pub ripdpi_runtime_api::RuntimeEvent::AdaptiveOverride::target: core::net::socket_addr::SocketAddr
+pub ripdpi_runtime_api::RuntimeEvent::AdaptiveOverride::trigger: u32
+pub ripdpi_runtime_api::RuntimeEvent::ApplicationTraffic
+pub ripdpi_runtime_api::RuntimeEvent::ApplicationTraffic::received: u64
+pub ripdpi_runtime_api::RuntimeEvent::ApplicationTraffic::sent: u64
+pub ripdpi_runtime_api::RuntimeEvent::ClientAccepted
+pub ripdpi_runtime_api::RuntimeEvent::ClientError
+pub ripdpi_runtime_api::RuntimeEvent::ClientError::error: &'a std::io::error::Error
+pub ripdpi_runtime_api::RuntimeEvent::ClientFinished
+pub ripdpi_runtime_api::RuntimeEvent::ClientSlotExhausted
+pub ripdpi_runtime_api::RuntimeEvent::FailureClassified
+pub ripdpi_runtime_api::RuntimeEvent::FailureClassified::failure: &'a ripdpi_failure_classifier::types::ClassifiedFailure
+pub ripdpi_runtime_api::RuntimeEvent::FailureClassified::host: core::option::Option<&'a str>
+pub ripdpi_runtime_api::RuntimeEvent::FailureClassified::target: core::net::socket_addr::SocketAddr
+pub ripdpi_runtime_api::RuntimeEvent::ListenerStarted
+pub ripdpi_runtime_api::RuntimeEvent::ListenerStarted::bind_addr: ripdpi_runtime_api::ListenerAddress
+pub ripdpi_runtime_api::RuntimeEvent::ListenerStarted::group_count: usize
+pub ripdpi_runtime_api::RuntimeEvent::ListenerStarted::max_clients: usize
+pub ripdpi_runtime_api::RuntimeEvent::ListenerStopped
+pub ripdpi_runtime_api::RuntimeEvent::QuicMigrationStatus
+pub ripdpi_runtime_api::RuntimeEvent::QuicMigrationStatus::reason: &'static str
+pub ripdpi_runtime_api::RuntimeEvent::QuicMigrationStatus::status: &'static str
+pub ripdpi_runtime_api::RuntimeEvent::QuicMigrationStatus::target: core::net::socket_addr::SocketAddr
+pub ripdpi_runtime_api::RuntimeEvent::RouteAdvanced
+pub ripdpi_runtime_api::RuntimeEvent::RouteAdvanced::host: core::option::Option<&'a str>
+pub ripdpi_runtime_api::RuntimeEvent::RouteAdvanced::next_group_index: usize
+pub ripdpi_runtime_api::RuntimeEvent::RouteAdvanced::previous_group_index: usize
+pub ripdpi_runtime_api::RuntimeEvent::RouteAdvanced::target: core::net::socket_addr::SocketAddr
+pub ripdpi_runtime_api::RuntimeEvent::RouteAdvanced::trigger: u32
+pub ripdpi_runtime_api::RuntimeEvent::RouteSelected
+pub ripdpi_runtime_api::RuntimeEvent::RouteSelected::group_index: usize
+pub ripdpi_runtime_api::RuntimeEvent::RouteSelected::host: core::option::Option<&'a str>
+pub ripdpi_runtime_api::RuntimeEvent::RouteSelected::reason: &'static str
+pub ripdpi_runtime_api::RuntimeEvent::RouteSelected::target: core::net::socket_addr::SocketAddr
+pub ripdpi_runtime_api::RuntimeEvent::TlsHandshakeCompleted
+pub ripdpi_runtime_api::RuntimeEvent::TlsHandshakeCompleted::elapsed_ms: u64
+pub ripdpi_runtime_api::RuntimeEvent::TlsHandshakeCompleted::target: core::net::socket_addr::SocketAddr
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamApplicationBytesForwarded
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamApplicationBytesForwarded::bytes: u64
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamApplicationBytesForwarded::epoch_ms: u64
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamConnectFailed
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamConnectFailed::addr: core::net::socket_addr::SocketAddr
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamConnectFailed::kind: std::io::error::ErrorKind
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamConnectFailed::rtt_ms: u64
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamConnected
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamConnected::upstream_addr: core::net::socket_addr::SocketAddr
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamConnected::upstream_rtt_ms: core::option::Option<u64>
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamProtectAttempted
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamProtectError
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamProtectRejected
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamProtectSucceeded
+pub ripdpi_runtime_api::RuntimeEvent::UpstreamSocketCreated
+pub ripdpi_runtime_api::RuntimeEvent::WsTunnelEscalation
+pub ripdpi_runtime_api::RuntimeEvent::WsTunnelEscalation::dc: u8
+pub ripdpi_runtime_api::RuntimeEvent::WsTunnelEscalation::success: bool
+pub ripdpi_runtime_api::RuntimeEvent::WsTunnelEscalation::target: core::net::socket_addr::SocketAddr
+pub ripdpi_runtime_api::RuntimeEvent::WsTunnelFakeSniActive
+pub ripdpi_runtime_api::RuntimeEvent::WsTunnelFakeSniActive::dc: u8
+pub ripdpi_runtime_api::RuntimeEvent::WsTunnelFakeSniActive::target: core::net::socket_addr::SocketAddr
+impl ripdpi_runtime_api::RuntimeEvent<'_>
+pub fn ripdpi_runtime_api::RuntimeEvent<'_>::deliver(self, &dyn ripdpi_runtime_api::RuntimeTelemetrySink)
 pub struct ripdpi_runtime_api::AttemptCorrelationId
 impl ripdpi_runtime_api::AttemptCorrelationId
 pub fn ripdpi_runtime_api::AttemptCorrelationId::as_opaque_str(&self) -> &str
