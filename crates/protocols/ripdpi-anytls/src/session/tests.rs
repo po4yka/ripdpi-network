@@ -619,4 +619,26 @@ mod bridge_tests {
             .expect("read");
         assert_eq!(&reply, b"reply");
     }
+
+    #[tokio::test]
+    async fn local_fin_keeps_data_in_flight_and_then_ends_cleanly() {
+        let tasks = Arc::new(OwnedTasks::default());
+        let (outbound, _carrier) = mpsc::channel(8);
+        let (inbound_tx, inbound) = mpsc::channel(32);
+        let stream =
+            AnyTlsStream::detached(outbound, inbound, Arc::clone(&tasks), Some(Arc::new(Owner(Arc::clone(&tasks)))));
+        let mut app = stream.into_io().expect("bridge");
+        app.write_all(b"request").await.expect("upload");
+        app.shutdown().await.expect("local FIN");
+
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        inbound_tx.send(b"in flight".to_vec()).await.expect("data sent before the peer saw the FIN");
+
+        let mut received = Vec::new();
+        tokio::time::timeout(Duration::from_secs(10), app.read_to_end(&mut received))
+            .await
+            .expect("the peer never answers a FIN, so the read side must end by itself")
+            .expect("a local close is not a reset");
+        assert_eq!(received, b"in flight");
+    }
 }

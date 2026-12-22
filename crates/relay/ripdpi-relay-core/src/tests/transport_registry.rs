@@ -367,18 +367,18 @@ async fn reality_runtime_rejects_unknown_transport_before_readiness() {
 fn relay_planned_runtime_policy_is_pinned_for_every_kind() {
     // kind_id, fallback_mode, pool max_active_leases, pool idle_timeout (secs)
     let pinned: [(&str, Option<&str>, usize, u64); 16] = [
-        ("hysteria2", None, 64, 45),
-        ("tuic_v5", None, 64, 45),
-        ("vless", None, 48, 20),
+        ("hysteria2", None, 256, 45),
+        ("tuic_v5", None, 256, 45),
+        ("vless", None, 256, 20),
         ("vless_reality", None, 256, 5), // reality_tcp sub-mode
         ("mieru", None, 256, 5),
         ("ssh", None, 256, 5),
-        ("cloudflare_tunnel", None, 48, 20),
+        ("cloudflare_tunnel", None, 256, 20),
         ("chain_relay", None, 256, 5),
-        ("masque", None, 64, 45),
+        ("masque", None, 256, 45),
         ("shadowtls_v3", None, 256, 5),
         ("trojan", None, 256, 5),
-        ("anytls", None, 64, 45),
+        ("anytls", None, 256, 45),
         ("shadowsocks", None, 256, 5),
         ("snell", None, 256, 5),
         ("tor", None, 256, 5),
@@ -405,7 +405,7 @@ fn relay_planned_runtime_policy_is_pinned_for_every_kind() {
     vless_config_mut(&mut vless_xhttp).vless_transport = "xhttp".to_string();
     assert_eq!(None, planned_backend_fallback_mode(&vless_xhttp));
     let xhttp_pool = pool_config_for_backend(&vless_xhttp);
-    assert_eq!(48, xhttp_pool.max_active_leases, "vless xhttp pool leases");
+    assert_eq!(256, xhttp_pool.max_active_leases, "vless xhttp pool leases");
     assert_eq!(Duration::from_secs(20), xhttp_pool.idle_timeout, "vless xhttp pool idle timeout");
 
     // The Unsupported catch-all reports an `unsupported:<kind>` fallback and the

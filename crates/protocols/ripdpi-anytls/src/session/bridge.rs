@@ -4,8 +4,12 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream, ReadBuf};
+use tokio::sync::watch;
 use tokio::task::AbortHandle;
+
+const LOCAL_FIN_DRAIN_IDLE: Duration = Duration::from_secs(3);
 
 pub struct AnyTlsIo {
     io: DuplexStream,
@@ -19,7 +23,9 @@ impl AnyTlsStream {
     /// partially forwarded writes are not resumed. The client retains its join.
     /// Uplink and downlink run concurrently, so a stall in one direction does
     /// not stop the other; the pump ends when either direction fails or the
-    /// downlink ends.
+    /// downlink ends. A FIN closes the whole stream and the peer does not answer
+    /// it, so after a local FIN the downlink ends once no data arrives for
+    /// `LOCAL_FIN_DRAIN_IDLE`.
     pub fn into_io(mut self) -> Result<AnyTlsIo, AnyTlsError> {
         let owner = self.owner.take().ok_or(AnyTlsError::SessionClosed)?;
         let tasks = Arc::clone(&self.session.tasks);
@@ -35,6 +41,7 @@ impl AnyTlsStream {
             let fin_queued = &mut self.fin_queued;
             let peer_fin = Arc::clone(&self.peer_fin);
             let uplink_reset = Arc::clone(&pump_reset);
+            let (local_fin, mut local_fin_seen) = watch::channel(false);
             let uplink = async {
                 let mut buffer = [0; 16 * 1024];
                 loop {
@@ -46,6 +53,7 @@ impl AnyTlsStream {
                                 return;
                             }
                             *fin_queued = true;
+                            local_fin.send_replace(true);
                             std::future::pending::<()>().await;
                         }
                         Ok(read) => {
@@ -63,7 +71,13 @@ impl AnyTlsStream {
                 if !leftover.is_empty() && app_write.write_all(&leftover).await.is_err() {
                     return;
                 }
-                while let Some(chunk) = inbound.recv().await {
+                loop {
+                    let received = tokio::select! {
+                        biased;
+                        chunk = inbound.recv() => chunk,
+                        () = drained_after_local_fin(&mut local_fin_seen) => return,
+                    };
+                    let Some(chunk) = received else { break };
                     if app_write.write_all(&chunk).await.is_err() {
                         return;
                     }
@@ -79,6 +93,14 @@ impl AnyTlsStream {
         })?;
         Ok(AnyTlsIo { io, abort, reset, _owner: owner })
     }
+}
+/// # Cancel safety
+/// cancel-safe: cancellation discards only the idle timer.
+async fn drained_after_local_fin(local_fin: &mut watch::Receiver<bool>) {
+    if local_fin.wait_for(|sent| *sent).await.is_err() {
+        std::future::pending::<()>().await;
+    }
+    tokio::time::sleep(LOCAL_FIN_DRAIN_IDLE).await;
 }
 impl Drop for AnyTlsIo {
     fn drop(&mut self) {
