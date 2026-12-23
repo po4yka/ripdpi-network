@@ -61,9 +61,6 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// reads (a dead socket, a suspended app) from freezing every other stream.
 /// 30 s outlasts a normal UI pause and a TCP retransmission stall.
 const STREAM_STALL_TIMEOUT: Duration = Duration::from_secs(30);
-/// How long a stream stays open without inbound data after the caller shut down
-/// its write side. Mieru has no half-close: `closeSessionRequest` ends both
-/// directions, so sending it at once would cut a response still on its way.
 const LOCAL_SHUTDOWN_IDLE: Duration = Duration::from_secs(60);
 
 type DemuxTable = Arc<StdMutex<HashMap<u32, Mailbox>>>;
@@ -597,10 +594,9 @@ impl MieruMuxConnection {
             }
         };
 
-        // Inbound: this sub-session's mailbox -> caller reads. Ends when the
-        // carrier closes the mailbox (server close, carrier death, an overflow,
-        // or `Drop` clearing the table), a caller-side write error, or silence
-        // after the caller's shutdown;
+        // Inbound: this sub-session's mailbox -> caller reads. Ends when the carrier
+        // closes the mailbox (server close, carrier death, overflow, or `Drop`), on a
+        // caller-side write error, or on silence after the caller's shutdown;
         // deregisters on exit, then ends the caller's read direction.
         let table_in = Arc::clone(&self.table);
         let pump_failed = Arc::clone(&inbound_failed);
@@ -638,7 +634,6 @@ impl MieruMuxConnection {
                 }
             }
             deregister(&table_in, session_id);
-            // After the idle limit the mailbox can still receive data and a close.
             end_inbound(&mut engine_write, !idle && reader.closed_by_server(), &pump_failed).await;
         };
 
@@ -866,14 +861,11 @@ fn socks5_connect_request(target: &str) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::pin::Pin;
-    use std::task::{Context, Poll, Waker};
+    use std::task::Poll;
     use tokio::io::DuplexStream;
 
     use crate::cipher::{self, KEY_LEN};
     use crate::config::{MieruConfig, MieruMux, MieruProtocol};
-    use tokio::io::ReadBuf;
-    use tokio::sync::Notify;
 
     const NOW: i64 = 1_700_000_000;
     const USERNAME: &str = "alice";
@@ -907,48 +899,6 @@ mod tests {
         conn.close().await.expect("join retained carrier tasks");
         assert!(admission_closed, "lost teardown must close carrier admission");
         stopped.expect("peer EOF without dropping or explicitly closing connection").expect("peer read");
-    }
-
-    #[derive(Default)]
-    struct BlockingWriteState {
-        bytes: Vec<u8>,
-        released: bool,
-        waker: Option<Waker>,
-        flushes: usize,
-    }
-
-    struct BlockingTransport {
-        state: Arc<StdMutex<BlockingWriteState>>,
-        blocked: Arc<Notify>,
-    }
-
-    impl AsyncRead for BlockingTransport {
-        fn poll_read(self: Pin<&mut Self>, _cx: &mut Context<'_>, _buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-            Poll::Pending
-        }
-    }
-
-    impl AsyncWrite for BlockingTransport {
-        fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
-            let mut state = self.state.lock().expect("blocking writer state");
-            if state.bytes.len() >= 8 && !state.released {
-                state.waker = Some(cx.waker().clone());
-                self.blocked.notify_one();
-                return Poll::Pending;
-            }
-            let count = buf.len().min(4);
-            state.bytes.extend_from_slice(&buf[..count]);
-            Poll::Ready(Ok(count))
-        }
-
-        fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-            self.state.lock().expect("blocking writer state").flushes += 1;
-            Poll::Ready(Ok(()))
-        }
-
-        fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-            Poll::Ready(Ok(()))
-        }
     }
 
     fn config(mux: MieruMux) -> MieruConfig {
@@ -1327,64 +1277,6 @@ mod tests {
         let _ = server.await;
     }
 
-    /// # Cancel safety:
-    /// NOT cancel-safe: the test joins the carrier after exercising a cancelled frame waiter.
-    #[tokio::test]
-    async fn cancelling_frame_waiter_does_not_cancel_partial_carrier_write() {
-        let key = cipher::derive_key(PASSWORD.as_bytes(), USERNAME.as_bytes(), NOW).expect("fixture clock");
-        let state = Arc::new(StdMutex::new(BlockingWriteState::default()));
-        let blocked = Arc::new(Notify::new());
-        let transport = BlockingTransport { state: Arc::clone(&state), blocked: Arc::clone(&blocked) };
-        let table: DemuxTable = Arc::new(StdMutex::new(HashMap::new()));
-        let (tx, rx) = mpsc::channel(WRITER_QUEUE_DEPTH);
-        let mut pattern = crate::traffic_pattern::tests::pattern();
-        pattern.fragment = true;
-        pattern.fragment_max_sleep_ms = 1;
-        let writer = run_writer(
-            MuxWriter {
-                enc: Encryptor::with_pattern(key, USERNAME.as_bytes().to_vec(), Some(pattern)),
-                writer: Box::new(transport),
-                time: Arc::new(NetworkTimeProvider::fixed(NOW)),
-            },
-            rx,
-            Arc::clone(&table),
-        );
-        let carrier = Arc::new(OwnedTasks::spawn(std::future::pending(), writer));
-        let handle = MuxWriteQueue { tx, carrier: Arc::clone(&carrier), table, limit: Arc::new(Semaphore::new(1)) };
-        let first = {
-            let handle = handle.clone();
-            tokio::spawn(async move { handle.send_open(1).await })
-        };
-        blocked.notified().await;
-        first.abort();
-        let _ = first.await;
-        if let Some(waker) = {
-            let mut state = state.lock().expect("blocking writer state");
-            state.released = true;
-            state.waker.take()
-        } {
-            waker.wake();
-        }
-
-        timeout(Duration::from_secs(1), handle.send_open(2))
-            .await
-            .expect("writer must finish the abandoned frame and accept the next one")
-            .expect("second frame write");
-        assert_eq!(state.lock().expect("blocking writer state").flushes, 2);
-        let written = state.lock().expect("blocking writer state").bytes.clone();
-        let mut remaining = written.as_slice();
-        let mut decoder = Decryptor::new(key);
-        for expected in [1, 2] {
-            let (meta, payload) = decoder.read_segment(&mut remaining).await.expect("complete authenticated frame");
-            assert_eq!(session_id_of(&meta), expected);
-            assert!(payload.is_none());
-        }
-        assert!(remaining.is_empty());
-
-        drop(handle);
-        carrier.close().await.expect("writer task");
-    }
-
     /// The server half of a scripted carrier: tests send each segment by hand.
     struct ScriptedServer {
         dec: Decryptor,
@@ -1687,9 +1579,6 @@ mod tests {
         assert_carrier_dropped(&conn, "a segment three minutes ahead").await;
     }
 
-    /// A client that shut down its write side still gets a late response. Then
-    /// a silent server must not hold the session: the read side ends, and
-    /// dropping the stream sends one closeSessionRequest.
     /// # Cancel safety:
     /// NOT cancel-safe: the test owns both sides of the carrier and closes them on completion.
     #[tokio::test(start_paused = true)]
@@ -1867,3 +1756,6 @@ mod tests {
 
 #[cfg(test)]
 mod advanced_tests;
+
+#[cfg(test)]
+mod writer_tests;
