@@ -61,9 +61,6 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// reads (a dead socket, a suspended app) from freezing every other stream.
 /// 30 s outlasts a normal UI pause and a TCP retransmission stall.
 const STREAM_STALL_TIMEOUT: Duration = Duration::from_secs(30);
-/// How long a stream stays open without inbound data after the caller shut down
-/// its write side. Mieru has no half-close: `closeSessionRequest` ends both
-/// directions, so sending it at once would cut a response still on its way.
 const LOCAL_SHUTDOWN_IDLE: Duration = Duration::from_secs(60);
 
 type DemuxTable = Arc<StdMutex<HashMap<u32, Mailbox>>>;
@@ -597,11 +594,8 @@ impl MieruMuxConnection {
             }
         };
 
-        // Inbound: this sub-session's mailbox -> caller reads. Ends when the
-        // carrier closes the mailbox (server close, carrier death, an overflow,
-        // or `Drop` clearing the table), a caller-side write error, or silence
-        // after the caller's shutdown;
-        // deregisters on exit, then ends the caller's read direction.
+        // The inbound pump drains this stream's mailbox until it closes, the write fails,
+        // or the server goes silent after local shutdown. It then ends the caller's read side.
         let table_in = Arc::clone(&self.table);
         let pump_failed = Arc::clone(&inbound_failed);
         let pending_reply = self.handshake_no_wait;
@@ -1687,9 +1681,6 @@ mod tests {
         assert_carrier_dropped(&conn, "a segment three minutes ahead").await;
     }
 
-    /// A client that shut down its write side still gets a late response. Then
-    /// a silent server must not hold the session: the read side ends, and
-    /// dropping the stream sends one closeSessionRequest.
     /// # Cancel safety:
     /// NOT cancel-safe: the test owns both sides of the carrier and closes them on completion.
     #[tokio::test(start_paused = true)]
