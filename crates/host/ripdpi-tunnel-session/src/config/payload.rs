@@ -86,11 +86,9 @@ pub(crate) struct TunnelConfigPayload {
     #[serde(default = "default_log_level")]
     pub(crate) log_level: String,
     pub(crate) limit_nofile: Option<u32>,
-    #[serde(default)]
     pub(crate) filter_injected_resets: Option<bool>,
     #[serde(default)]
     pub(crate) webrtc_protection_enabled: bool,
-    #[serde(default)]
     pub(crate) uid_policy_mode: Option<String>,
     #[serde(default)]
     pub(crate) uid_policy_uids: Vec<u32>,
@@ -98,7 +96,6 @@ pub(crate) struct TunnelConfigPayload {
     pub(crate) uid_policy_allow_icmp: bool,
     #[serde(default)]
     pub(crate) await_flow_owner: bool,
-    #[serde(default)]
     pub(crate) log_context: Option<TunnelLogContext>,
 }
 

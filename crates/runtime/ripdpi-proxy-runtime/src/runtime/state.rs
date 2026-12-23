@@ -115,7 +115,7 @@ impl RuntimeState {
     pub(in crate::runtime) fn with_app(&self, app: AppIdentity) -> Self {
         let mut state = self.clone();
         state.control = state.control.for_app(app.scope().map(str::to_owned));
-        state.routes.app = app;
+        state.routes = state.routes.for_app(app);
         state
     }
 
