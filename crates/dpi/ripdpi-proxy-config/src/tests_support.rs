@@ -44,6 +44,7 @@ pub(super) fn exact_aggregate_boundary_policy() -> ProxyUiDestinationRoutingConf
                 .collect(),
             ip_ranges: Vec::new(),
             destination_ports: Vec::new(),
+            app_tags: Vec::new(),
         })
         .collect();
     destination_policy_with_digest(rules)

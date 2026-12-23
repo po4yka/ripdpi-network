@@ -4,6 +4,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::time::Duration;
 
 use crate::runtime::handshake::client_identity::Socks5ClientIdentity;
+use crate::runtime::state::model::destination_routing::AppIdentity;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 
 use super::{negotiate_socks5, test_deadline};
@@ -52,7 +53,7 @@ fn authenticated_loopback_representations_preserve_the_attempt_id() {
     for (bind_ip, connect_ip) in cases {
         let id = authenticate_loopback(bind_ip, connect_ip, b"\x01\x07attempt\x06secret", [1, 0])
             .expect("authenticate valid token");
-        assert!(id.app_scope.is_none(), "diagnostics correlation is not app identity");
+        assert_eq!(id.app, AppIdentity::NotTunneled, "diagnostics correlation is not app identity");
         let id = id.attempt_token.expect("all loopback representations retain correlation");
         assert_eq!(id.as_opaque_str(), "attempt");
     }
@@ -80,13 +81,14 @@ fn reserved_app_scope_is_not_diagnostic_correlation() {
     )
     .expect("authenticate app scope");
     assert!(id.attempt_token.is_none(), "app identity must not become a diagnostic attempt token");
-    assert_eq!(id.app_scope.as_deref(), Some("11111111-1111-4111-8111-111111111111"));
+    assert_eq!(id.app.scope(), Some("11111111-1111-4111-8111-111111111111"));
 }
 
 #[test]
-fn malformed_reserved_app_scopes_do_not_become_diagnostic_tokens() {
+fn malformed_reserved_app_tags_do_not_become_diagnostic_tokens() {
     for username in [
         "vpn08:",
+        "vpn08:unresolved",
         "vpn08:11111111-1111-4111-8111-11111111111",
         "vpn08:11111111-1111-4111-8111-1111111111111",
         "vpn08:AAAAAAAA-1111-4111-8111-111111111111",
@@ -101,6 +103,6 @@ fn malformed_reserved_app_scopes_do_not_become_diagnostic_tokens() {
             authenticate_loopback(IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V4(Ipv4Addr::LOCALHOST), &frame, [1, 0])
                 .expect("a metadata error must not reject valid password authentication");
         assert!(id.attempt_token.is_none(), "reserved metadata must not become a diagnostic attempt token");
-        assert!(id.app_scope.is_none(), "malformed reserved metadata must stay unattributed");
+        assert_eq!(id.app, AppIdentity::Unresolved, "malformed reserved metadata must stay unattributed");
     }
 }

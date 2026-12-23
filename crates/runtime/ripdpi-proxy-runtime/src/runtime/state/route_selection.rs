@@ -1,4 +1,5 @@
 use super::*;
+use crate::runtime::state::model::destination_routing::AppIdentity;
 use ripdpi_proxy_runtime_adapter::model::config::UpstreamSocksAuth;
 
 #[derive(Clone)]
@@ -9,6 +10,7 @@ pub(in crate::runtime) struct RouteContext {
     destination_routing: DestinationRoutingEvaluator,
     geo_matcher: Option<std::sync::Arc<dyn GeoMatcher + Send + Sync>>,
     awg_dns_servers: Box<[IpAddr]>,
+    pub(super) app: AppIdentity,
 }
 
 impl RouteContext {
@@ -26,6 +28,7 @@ impl RouteContext {
             destination_routing: DestinationRoutingEvaluator::compile(&config.destination_routing),
             geo_matcher,
             awg_dns_servers: config.awg_dns_servers.clone().into_boxed_slice(),
+            app: AppIdentity::NotTunneled,
         }
     }
 
@@ -38,7 +41,7 @@ impl RouteContext {
     }
 
     fn check_unresolved_domain(&self, host: &str, port: u16) -> io::Result<()> {
-        let action = self.destination_routing.evaluate_unresolved(host, port, self.geo());
+        let action = self.destination_routing.evaluate_unresolved(host, port, &self.app, self.geo());
         if action != DestinationEgress::Tunneled {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
@@ -114,7 +117,7 @@ impl RouteContext {
         host: Option<&str>,
         transport: RuntimeTransportProtocol,
     ) -> DestinationEgress {
-        let policy = self.destination_routing.evaluate(target, host, transport, self.geo());
+        let policy = self.destination_routing.evaluate(target, host, transport, &self.app, self.geo());
         if policy != DestinationEgress::Block
             && matches!(target.port(), 53 | 853)
             && self.awg_dns_servers.contains(&target.ip())
@@ -287,6 +290,7 @@ mod awg_dns_tests {
                 .map(|value| DestinationIpMatcher { kind: DestinationIpMatcherKind::Cidr, value: value.into() })
                 .collect(),
             destination_ports: Vec::new(),
+            app_tags: Vec::new(),
         }
     }
 

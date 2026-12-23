@@ -14,7 +14,7 @@ use crate::runtime::state::model::config::{
     route_group_uses_direct_syn_data_with, route_requires_delay_payload_with, runtime_config_projection_with_geo,
     should_rebind_udp_source_port_with, tcp_route_connect_settings_with, udp_group_settings_with,
 };
-use crate::runtime::state::model::destination_routing::{DestinationEgress, DestinationRoutingEvaluator};
+use crate::runtime::state::model::destination_routing::{AppIdentity, DestinationEgress, DestinationRoutingEvaluator};
 use crate::runtime::state::model::desync::{
     DesyncSendRequest, EvolutionAttempt, OutboundSendError, OutboundSendOutcome, TcpDesyncExecutionContext,
     TcpDesyncExecutor, TcpExecutionDisposition, TcpExecutionReceipt, TcpFallbackReason, TcpOffsetMarkerBase,
@@ -112,9 +112,10 @@ pub(super) use admission::{close_rejected_client, is_device_local_target_for};
 pub(super) use limits::ClientSlotGuard;
 
 impl RuntimeState {
-    pub(in crate::runtime) fn with_app_scope(&self, app_scope: Option<String>) -> Self {
+    pub(in crate::runtime) fn with_app(&self, app: AppIdentity) -> Self {
         let mut state = self.clone();
-        state.control = state.control.for_app(app_scope);
+        state.control = state.control.for_app(app.scope().map(str::to_owned));
+        state.routes.app = app;
         state
     }
 

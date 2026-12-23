@@ -35,6 +35,8 @@ pub struct MiscConfig {
     pub uid_policy_uids: Vec<u32>,
     #[serde(default)]
     pub uid_policy_allow_icmp: bool,
+    #[serde(default)]
+    pub await_flow_owner: bool,
     pub strategy_chain_yaml: Option<String>,
     pub protect_path: Option<String>,
     #[cfg(feature = "privileged-packets")]
@@ -68,6 +70,7 @@ impl Default for MiscConfig {
             uid_policy_mode: default_uid_policy_mode(),
             uid_policy_uids: Vec::new(),
             uid_policy_allow_icmp: false,
+            await_flow_owner: false,
             strategy_chain_yaml: None,
             protect_path: None,
             #[cfg(feature = "privileged-packets")]

@@ -60,6 +60,7 @@ fn assert_blocked_payload(payload: &[u8]) {
                 }],
                 ip_ranges: vec![],
                 destination_ports: vec![],
+                app_tags: Vec::new(),
             }];
             let proxy = start_proxy(config, None);
             let mut client = TcpStream::connect(("127.0.0.1", proxy.port)).unwrap();
@@ -166,6 +167,7 @@ fn plain_address_blocks_http_after_server_greeting() {
             }],
             ip_ranges: vec![],
             destination_ports: vec![],
+            app_tags: Vec::new(),
         }];
         let proxy = start_proxy(config, None);
         let mut client = TcpStream::connect(("127.0.0.1", proxy.port)).unwrap();

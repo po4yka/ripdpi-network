@@ -18,6 +18,7 @@ pub struct DestinationRoutingRule {
     pub domains: Vec<DestinationDomainMatcher>,
     pub ip_ranges: Vec<DestinationIpMatcher>,
     pub destination_ports: Vec<DestinationPortRange>,
+    pub app_tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

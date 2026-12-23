@@ -67,6 +67,7 @@ pub(crate) fn sample_payload() -> TunnelConfigPayload {
         uid_policy_mode: None,
         uid_policy_uids: Vec::new(),
         uid_policy_allow_icmp: false,
+        await_flow_owner: false,
         log_context: None,
     }
 }

@@ -185,7 +185,7 @@ fn handle_socks5(mut client: ClientStream, state: &RuntimeState, version: u8, de
         return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid socks version"));
     }
     let identity = negotiate_socks5(&mut client, state.handshake.proxy_auth_token(), deadline)?;
-    let scoped_state = state.with_app_scope(identity.app_scope);
+    let scoped_state = state.with_app(identity.app);
     let state = &scoped_state;
     let attempt_token = identity.attempt_token;
     let mut request = read_socks5_request(&mut client, deadline)?;

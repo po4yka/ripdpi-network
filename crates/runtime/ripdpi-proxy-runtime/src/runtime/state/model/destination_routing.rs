@@ -15,6 +15,23 @@ pub(in crate::runtime) enum DestinationEgress {
     Block,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::runtime) enum AppIdentity {
+    #[default]
+    NotTunneled,
+    Unresolved,
+    Scope(String),
+}
+
+impl AppIdentity {
+    pub(in crate::runtime) fn scope(&self) -> Option<&str> {
+        match self {
+            Self::Scope(scope) => Some(scope),
+            Self::NotTunneled | Self::Unresolved => None,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(in crate::runtime) struct DestinationRoutingEvaluator {
     rules: Box<[CompiledRule]>,
@@ -27,6 +44,7 @@ struct CompiledRule {
     domains: Box<[DestinationDomainMatcher]>,
     ip_ranges: Box<[CompiledIpMatcher]>,
     destination_ports: Box<[std::ops::RangeInclusive<u16>]>,
+    app_tags: Box<[String]>,
 }
 
 #[derive(Clone)]
@@ -62,18 +80,20 @@ impl DestinationRoutingEvaluator {
         target: SocketAddr,
         host: Option<&str>,
         transport: TransportProtocol,
+        app: &AppIdentity,
         geo: Option<&dyn GeoMatcher>,
     ) -> DestinationEgress {
-        self.evaluate_target(Some(target.ip()), target.port(), host, transport, geo)
+        self.evaluate_target(Some(target.ip()), target.port(), host, transport, app, geo)
     }
 
     pub(in crate::runtime::state) fn evaluate_unresolved(
         &self,
         host: &str,
         port: u16,
+        app: &AppIdentity,
         geo: Option<&dyn GeoMatcher>,
     ) -> DestinationEgress {
-        self.evaluate_target(None, port, Some(host), TransportProtocol::Tcp, geo)
+        self.evaluate_target(None, port, Some(host), TransportProtocol::Tcp, app, geo)
     }
 
     fn evaluate_target(
@@ -82,12 +102,25 @@ impl DestinationRoutingEvaluator {
         port: u16,
         host: Option<&str>,
         transport: TransportProtocol,
+        app: &AppIdentity,
         geo: Option<&dyn GeoMatcher>,
     ) -> DestinationEgress {
         let canonical_host = host.and_then(canonical_host);
+        let mut skipped_app_rule = false;
         for rule in &self.rules {
-            match rule.match_state(ip, port, canonical_host.as_deref(), transport, geo) {
+            match rule.match_state(ip, port, canonical_host.as_deref(), transport, app, geo) {
+                MatchState::Match if skipped_app_rule && rule.action != DestinationEgress::Block => {
+                    return DestinationEgress::Tunneled;
+                }
                 MatchState::Match => return rule.action,
+                MatchState::Inconclusive
+                    if ip.is_some()
+                        && rule.action != DestinationEgress::Block
+                        && !rule.app_tags.is_empty()
+                        && *app == AppIdentity::Unresolved =>
+                {
+                    skipped_app_rule = true;
+                }
                 MatchState::Inconclusive => {
                     return if ip.is_none() || rule.action == DestinationEgress::Block {
                         DestinationEgress::Block
@@ -120,6 +153,7 @@ impl CompiledRule {
                 .map(|range| range.start..=range.end_inclusive)
                 .collect::<Vec<_>>()
                 .into_boxed_slice(),
+            app_tags: rule.app_tags.clone().into_boxed_slice(),
         })
     }
 
@@ -129,6 +163,7 @@ impl CompiledRule {
         port: u16,
         host: Option<&str>,
         transport: TransportProtocol,
+        app: &AppIdentity,
         geo: Option<&dyn GeoMatcher>,
     ) -> MatchState {
         if !network_matches(self.network, transport)
@@ -136,6 +171,12 @@ impl CompiledRule {
         {
             return MatchState::NoMatch;
         }
+        let apps = match app {
+            _ if self.app_tags.is_empty() => MatchState::Match,
+            AppIdentity::Scope(scope) => bool_match(self.app_tags.iter().any(|tag| scope.starts_with(tag.as_str()))),
+            AppIdentity::Unresolved => MatchState::Inconclusive,
+            AppIdentity::NotTunneled => MatchState::NoMatch,
+        };
         let domains = match host {
             Some(host) if !self.domains.is_empty() => {
                 any_match(self.domains.iter().map(|m| domain_match_state(m, host, geo)))
@@ -150,10 +191,13 @@ impl CompiledRule {
         } else {
             MatchState::Inconclusive
         };
-        match (domains, ips) {
-            (MatchState::NoMatch, _) | (_, MatchState::NoMatch) => MatchState::NoMatch,
-            (MatchState::Inconclusive, _) | (_, MatchState::Inconclusive) => MatchState::Inconclusive,
-            _ => MatchState::Match,
+        let states = [apps, domains, ips];
+        if states.contains(&MatchState::NoMatch) {
+            MatchState::NoMatch
+        } else if states.contains(&MatchState::Inconclusive) {
+            MatchState::Inconclusive
+        } else {
+            MatchState::Match
         }
     }
 }
@@ -276,7 +320,7 @@ mod tests {
         ip_ranges: Vec<DestinationIpMatcher>,
         destination_ports: Vec<DestinationPortRange>,
     ) -> DestinationRoutingRule {
-        DestinationRoutingRule { action, network, domains, ip_ranges, destination_ports }
+        DestinationRoutingRule { action, network, domains, ip_ranges, destination_ports, app_tags: Vec::new() }
     }
 
     fn evaluate(
@@ -291,7 +335,88 @@ mod tests {
             canonical_digest: "digest".to_string(),
             ..DestinationRoutingPolicy::default()
         })
-        .evaluate(target, host, transport, geo)
+        .evaluate(target, host, transport, &AppIdentity::NotTunneled, geo)
+    }
+
+    #[test]
+    fn app_rules_match_the_owner_and_fail_closed_without_one() {
+        let owner = "11111111-1111-4111-8111-111111111111";
+        let other = "22222222-2222-4222-8222-222222222222";
+        let known = |scope: &str| AppIdentity::Scope(scope.to_owned());
+        let target = SocketAddr::from((Ipv4Addr::new(198, 51, 100, 7), 443));
+        for (action, matched, unresolved) in [
+            (DestinationRoutingAction::Block, DestinationEgress::Block, DestinationEgress::Block),
+            (DestinationRoutingAction::Direct, DestinationEgress::Direct, DestinationEgress::Tunneled),
+        ] {
+            let mut app_rule = rule(action, DestinationRoutingNetwork::Both, vec![], vec![], vec![]);
+            app_rule.app_tags = vec![owner[..18].to_owned()];
+            let evaluator = DestinationRoutingEvaluator::compile(&DestinationRoutingPolicy {
+                rules: vec![app_rule],
+                ..Default::default()
+            });
+            for (app, expected) in [
+                (known(owner), matched),
+                (known(other), DestinationEgress::Tunneled),
+                (AppIdentity::Unresolved, unresolved),
+                (AppIdentity::NotTunneled, DestinationEgress::Tunneled),
+            ] {
+                for transport in [TransportProtocol::Tcp, TransportProtocol::Udp] {
+                    assert_eq!(evaluator.evaluate(target, None, transport, &app, None), expected, "{action:?} {app:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_unknown_owner_does_not_hide_a_later_block_rule() {
+        let owner = "11111111-1111-4111-8111-111111111111";
+        let target = SocketAddr::from((Ipv4Addr::new(198, 51, 100, 7), 443));
+        let app_rule = |action, tag: &str| {
+            let mut app_rule = rule(action, DestinationRoutingNetwork::Both, vec![], vec![], vec![]);
+            app_rule.app_tags = vec![tag.to_owned()];
+            app_rule
+        };
+        let port_rule = |action| {
+            let ports = vec![DestinationPortRange { start: 443, end_inclusive: 443 }];
+            rule(action, DestinationRoutingNetwork::Both, vec![], vec![], ports)
+        };
+        for (second, expected) in [
+            (app_rule(DestinationRoutingAction::Block, "22222222-2222-4222"), DestinationEgress::Block),
+            (port_rule(DestinationRoutingAction::Block), DestinationEgress::Block),
+            (port_rule(DestinationRoutingAction::Direct), DestinationEgress::Tunneled),
+        ] {
+            let evaluator = DestinationRoutingEvaluator::compile(&DestinationRoutingPolicy {
+                rules: vec![app_rule(DestinationRoutingAction::Direct, &owner[..18]), second],
+                ..Default::default()
+            });
+            let egress = |app| evaluator.evaluate(target, None, TransportProtocol::Tcp, &app, None);
+            assert_eq!(egress(AppIdentity::Unresolved), expected);
+            assert_eq!(egress(AppIdentity::Scope(owner.to_owned())), DestinationEgress::Direct);
+        }
+    }
+
+    #[test]
+    fn an_app_rule_also_needs_its_destination() {
+        let scope = "11111111-1111-4111-8111-111111111111";
+        let mut app_rule = rule(
+            DestinationRoutingAction::Block,
+            DestinationRoutingNetwork::Tcp,
+            vec![],
+            vec![],
+            vec![DestinationPortRange { start: 443, end_inclusive: 443 }],
+        );
+        app_rule.app_tags = vec![scope[..18].to_owned()];
+        let evaluator = DestinationRoutingEvaluator::compile(&DestinationRoutingPolicy {
+            rules: vec![app_rule],
+            ..Default::default()
+        });
+        let egress = |port, app| {
+            let target = SocketAddr::from((Ipv4Addr::new(198, 51, 100, 7), port));
+            evaluator.evaluate(target, None, TransportProtocol::Tcp, &app, None)
+        };
+        assert_eq!(egress(443, AppIdentity::Scope(scope.to_owned())), DestinationEgress::Block);
+        assert_eq!(egress(80, AppIdentity::Scope(scope.to_owned())), DestinationEgress::Tunneled);
+        assert_eq!(egress(80, AppIdentity::Unresolved), DestinationEgress::Tunneled);
     }
 
     #[test]
@@ -309,8 +434,14 @@ mod tests {
             ..Default::default()
         };
         let evaluator = DestinationRoutingEvaluator::compile(&policy);
-        assert_eq!(evaluator.evaluate_unresolved("blocked.example", 443, None), DestinationEgress::Block);
-        assert_eq!(evaluator.evaluate_unresolved("allowed.example", 443, None), DestinationEgress::Tunneled);
+        assert_eq!(
+            evaluator.evaluate_unresolved("blocked.example", 443, &AppIdentity::NotTunneled, None),
+            DestinationEgress::Block
+        );
+        assert_eq!(
+            evaluator.evaluate_unresolved("allowed.example", 443, &AppIdentity::NotTunneled, None),
+            DestinationEgress::Tunneled
+        );
         for action in
             [DestinationRoutingAction::Block, DestinationRoutingAction::Direct, DestinationRoutingAction::Tunneled]
         {
@@ -325,7 +456,12 @@ mod tests {
                 ..Default::default()
             };
             assert_eq!(
-                DestinationRoutingEvaluator::compile(&policy).evaluate_unresolved("allowed.example", 443, None),
+                DestinationRoutingEvaluator::compile(&policy).evaluate_unresolved(
+                    "allowed.example",
+                    443,
+                    &AppIdentity::NotTunneled,
+                    None
+                ),
                 DestinationEgress::Block
             );
         }
@@ -334,7 +470,12 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            DestinationRoutingEvaluator::compile(&policy).evaluate_unresolved("allowed.example", 443, None),
+            DestinationRoutingEvaluator::compile(&policy).evaluate_unresolved(
+                "allowed.example",
+                443,
+                &AppIdentity::NotTunneled,
+                None
+            ),
             DestinationEgress::Direct
         );
     }

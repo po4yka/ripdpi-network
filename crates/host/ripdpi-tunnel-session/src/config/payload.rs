@@ -97,6 +97,8 @@ pub(crate) struct TunnelConfigPayload {
     #[serde(default)]
     pub(crate) uid_policy_allow_icmp: bool,
     #[serde(default)]
+    pub(crate) await_flow_owner: bool,
+    #[serde(default)]
     pub(crate) log_context: Option<TunnelLogContext>,
 }
 

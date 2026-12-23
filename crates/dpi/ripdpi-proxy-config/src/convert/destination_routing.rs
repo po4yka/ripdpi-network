@@ -32,7 +32,8 @@ fn validate_policy(policy: &ProxyUiDestinationRoutingConfig) -> Result<(), Proxy
     let mut canonical_length = 0usize;
     for (index, rule) in policy.rules.iter().enumerate() {
         validate_rule(index, rule)?;
-        let matcher_count = rule.domains.len() + rule.ip_ranges.len() + rule.destination_ports.len();
+        let matcher_count =
+            rule.domains.len() + rule.ip_ranges.len() + rule.destination_ports.len() + rule.app_tags.len();
         total_matchers += matcher_count;
         if total_matchers > MAX_TOTAL_MATCHERS {
             return Err(invalid(format!("destinationRouting matcher count exceeds {MAX_TOTAL_MATCHERS}")));
@@ -44,6 +45,7 @@ fn validate_policy(policy: &ProxyUiDestinationRoutingConfig) -> Result<(), Proxy
                 .iter()
                 .map(|range| decimal_length(range.start) + decimal_length(range.end_inclusive))
                 .sum::<usize>()
+            + rule.app_tags.iter().map(String::len).sum::<usize>()
             + matcher_count;
         if canonical_length > MAX_CANONICAL_LENGTH {
             return Err(invalid(format!(
@@ -70,8 +72,19 @@ fn validate_rule(index: usize, rule: &ProxyUiDestinationRoutingRule) -> Result<(
     validate_field_count(index, "domains", rule.domains.len())?;
     validate_field_count(index, "ipRanges", rule.ip_ranges.len())?;
     validate_field_count(index, "destinationPorts", rule.destination_ports.len())?;
-    if rule.domains.is_empty() && rule.ip_ranges.is_empty() && rule.destination_ports.is_empty() {
-        return Err(invalid(format!("destinationRouting.rules[{index}] has no destination matchers")));
+    validate_field_count(index, "appTags", rule.app_tags.len())?;
+    if rule.domains.is_empty()
+        && rule.ip_ranges.is_empty()
+        && rule.destination_ports.is_empty()
+        && rule.app_tags.is_empty()
+    {
+        return Err(invalid(format!("destinationRouting.rules[{index}] has no matchers")));
+    }
+    if !all_unique(&rule.app_tags) {
+        return Err(invalid(format!("destinationRouting.rules[{index}] has duplicate app tags")));
+    }
+    if !rule.app_tags.iter().all(|scope| is_app_tag(scope)) {
+        return Err(invalid(format!("destinationRouting.rules[{index}] has a malformed app tag")));
     }
     if !all_unique(rule.domains.iter().map(|matcher| (matcher.kind, matcher.value.as_str()))) {
         return Err(invalid(format!("destinationRouting.rules[{index}] has duplicate domain matchers")));
@@ -156,6 +169,15 @@ fn is_canonical_geo_token(value: &str) -> bool {
         && value.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
 }
 
+fn is_app_tag(value: &str) -> bool {
+    value.len() == 18
+        && value.bytes().enumerate().all(|(index, byte)| match index {
+            8 | 13 => byte == b'-',
+            14 => byte == b'4',
+            _ => byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'),
+        })
+}
+
 fn canonical_cidr(value: &str) -> Option<String> {
     let network = parse_cidr(value, None).ok()?;
     let address = match network.network() {
@@ -191,6 +213,12 @@ pub(crate) fn compute_canonical_digest(rules: &[ProxyUiDestinationRoutingRule]) 
         ports.sort_by_key(|range| (range.start, range.end_inclusive));
         for range in ports {
             digest_put(&mut canonical, &format!("p:{}:{}", range.start, range.end_inclusive));
+        }
+
+        let mut app_tags = rule.app_tags.iter().collect::<Vec<_>>();
+        app_tags.sort();
+        for scope in app_tags {
+            digest_put(&mut canonical, &format!("a:{scope}"));
         }
         canonical.push(0);
     }
@@ -426,6 +454,7 @@ fn convert_rule(rule: ProxyUiDestinationRoutingRule) -> DestinationRoutingRule {
             .into_iter()
             .map(|range| DestinationPortRange { start: range.start, end_inclusive: range.end_inclusive })
             .collect(),
+        app_tags: rule.app_tags,
     }
 }
 

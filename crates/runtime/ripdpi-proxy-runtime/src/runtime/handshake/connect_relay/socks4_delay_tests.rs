@@ -174,6 +174,7 @@ fn delayed_socks4_and_socks4a_apply_payload_policy_before_forwarding() {
                 }],
                 ip_ranges: vec![],
                 destination_ports: vec![],
+                app_tags: Vec::new(),
             }],
             default_action: DestinationRoutingAction::Tunneled,
             canonical_digest: "test".into(),

@@ -1074,6 +1074,7 @@ fn destination_policy_config(upstream_port: u16, action: DestinationRoutingActio
         domains: vec![DestinationDomainMatcher { kind: DestinationDomainMatcherKind::Exact, value: host.to_string() }],
         ip_ranges: Vec::new(),
         destination_ports: Vec::new(),
+        app_tags: Vec::new(),
     }];
     config.destination_routing.canonical_digest = "network-e2e".to_string();
     config

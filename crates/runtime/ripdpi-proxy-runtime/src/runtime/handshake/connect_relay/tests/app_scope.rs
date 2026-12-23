@@ -1,4 +1,5 @@
 use super::*;
+use crate::runtime::state::model::destination_routing::AppIdentity;
 use std::io::{Read, Write};
 use std::net::UdpSocket;
 use std::time::Duration;
@@ -7,12 +8,12 @@ const APP_A: &str = "11111111-1111-4111-8111-111111111111";
 const APP_B: &str = "22222222-2222-4222-8222-222222222222";
 
 #[test]
-fn cloned_app_scopes_keep_same_ip_learning_independent() {
+fn cloned_app_tags_keep_same_ip_learning_independent() {
     let telemetry = StdArc::new(TestTelemetry::default());
     let listener = runtime_state(RuntimeConfig::default(), Some(telemetry.clone()));
-    let app_a_udp = listener.with_app_scope(Some(APP_A.to_string()));
-    let app_a_tcp = listener.with_app_scope(Some(APP_A.to_string()));
-    let app_b = listener.with_app_scope(Some(APP_B.to_string()));
+    let app_a_udp = listener.with_app(AppIdentity::Scope(APP_A.to_string()));
+    let app_a_tcp = listener.with_app(AppIdentity::Scope(APP_A.to_string()));
+    let app_b = listener.with_app(AppIdentity::Scope(APP_B.to_string()));
     let target = [SocketAddr::from(([203, 0, 113, 7], 443))];
     app_a_udp.control.direct_path().note_udp_failure(Some("same.example"), &target);
     app_b.control.direct_path().note_tcp_success(Some("same.example"), &target, None);

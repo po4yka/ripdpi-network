@@ -101,6 +101,7 @@ fn udp_policy_for_host(action: DestinationRoutingAction, host: &str) -> Destinat
             }],
             ip_ranges: vec![],
             destination_ports: vec![],
+            app_tags: Vec::new(),
         }],
         default_action: DestinationRoutingAction::Tunneled,
         canonical_digest: "digest".to_string(),

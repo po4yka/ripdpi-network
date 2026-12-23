@@ -208,6 +208,7 @@ fn a_direct_ipv6_address_wins_while_the_ipv4_socks_route_is_waiting() {
         domains: Vec::new(),
         ip_ranges: vec![DestinationIpMatcher { kind: DestinationIpMatcherKind::Cidr, value: "::1/128".into() }],
         destination_ports: Vec::new(),
+        app_tags: Vec::new(),
     });
     let state = RuntimeState::test(config).with_domain_candidates(vec![first, second], Some("dual.test".into()));
     let carrier = std::thread::spawn(move || {

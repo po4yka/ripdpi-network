@@ -12,14 +12,15 @@ pub enum Auth {
 }
 
 impl Auth {
-    /// Send owner scopes only to the native proxy, which reserves the `ripdpi` username.
+    /// Name the flow owner, or `unresolved`, only to the native proxy, which reserves the `ripdpi` username.
     pub(crate) fn with_app_scope(&self, proxy: &ProxyUpstream, app_scope: Option<&str>) -> Self {
         let local = match proxy {
             ProxyUpstream::Tcp(addr) => addr.ip().to_canonical().is_loopback(),
             ProxyUpstream::Unix(_) => true,
         };
-        match (self, app_scope) {
-            (Self::UserPass { username, password }, Some(scope)) if username == "ripdpi" && local => {
+        match self {
+            Self::UserPass { username, password } if username == "ripdpi" && local => {
+                let scope = app_scope.unwrap_or("unresolved");
                 Self::UserPass { username: format!("vpn08:{scope}"), password: password.clone() }
             }
             _ => self.clone(),
