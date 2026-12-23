@@ -120,6 +120,7 @@ fn a_payload_block_closes_the_provisional_connection_without_application_bytes()
                 }],
                 ip_ranges: vec![],
                 destination_ports: vec![],
+                app_tags: Vec::new(),
             }],
             default_action: DestinationRoutingAction::Tunneled,
             canonical_digest: "test".into(),

@@ -35,7 +35,7 @@ pub(super) fn build_loop_runtime(
     let uid_policy = match config.misc.uid_policy_mode.as_str() {
         "allowlist" => UidFlowPolicy::enforcing(policy_uids),
         "denylist" => UidFlowPolicy::denying(policy_uids),
-        _ => UidFlowPolicy::disarmed(),
+        _ => UidFlowPolicy::disarmed().awaiting_owner(config.misc.await_flow_owner),
     };
     Ok(LoopRuntime {
         proxy_sockaddr,

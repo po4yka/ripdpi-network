@@ -1457,6 +1457,7 @@ fn active_awg_dns_snapshot_reaches_runtime_without_rewriting_destination_policy(
             value: "10.0.0.0/8".into(),
         }],
         destination_ports: Vec::new(),
+        app_tags: Vec::new(),
     }]);
     let digest = ui.destination_routing.canonical_digest.clone();
     let json = serde_json::to_string(&ui_payload(ui)).unwrap();
@@ -1588,4 +1589,43 @@ fn legacy_packet_profiles_cli_keeps_split_and_applies_edition_policy() {
     assert_eq!(actions.tcp_chain.len(), 1);
     assert_eq!(actions.tcp_chain[0].kind(), TcpChainStepKind::Split);
     assert_eq!(actions.tcp_chain[0].offset().delta, 2);
+}
+
+#[test]
+fn destination_routing_accepts_an_app_only_rule_and_rejects_malformed_tags() {
+    let tag = "11111111-1111-4111";
+    let convert = |app_tags: &[&str]| {
+        let mut ui = minimal_ui();
+        ui.destination_routing = destination_policy_with_digest(vec![ProxyUiDestinationRoutingRule {
+            action: ProxyUiDestinationRoutingAction::Block,
+            network: ProxyUiDestinationRoutingNetwork::Both,
+            domains: Vec::new(),
+            ip_ranges: Vec::new(),
+            destination_ports: Vec::new(),
+            app_tags: app_tags.iter().map(ToString::to_string).collect(),
+        }]);
+        runtime_config_from_ui(ui)
+    };
+
+    let config = convert(&[tag]).expect("app rule");
+    assert_eq!(config.destination_routing.rules[0].app_tags, [tag]);
+    for rejected in [&[][..], &["com.example.app"], &["11111111-1111-411G"], &[tag, tag]] {
+        assert!(convert(rejected).is_err(), "{rejected:?}");
+    }
+}
+
+#[test]
+fn app_tag_digest_matches_the_kotlin_vector() {
+    let rule = ProxyUiDestinationRoutingRule {
+        action: ProxyUiDestinationRoutingAction::Block,
+        network: ProxyUiDestinationRoutingNetwork::Both,
+        domains: Vec::new(),
+        ip_ranges: Vec::new(),
+        destination_ports: vec![ProxyUiDestinationPortRange { start: 443, end_inclusive: 443 }],
+        app_tags: vec!["22222222-2222-4222".into(), "11111111-1111-4111".into()],
+    };
+    assert_eq!(
+        destination_policy_with_digest(vec![rule]).canonical_digest,
+        "be6500451e748391e6fea08cd27f52c4eb489eb8fcbb2a416c70b330ab63f9a9"
+    );
 }

@@ -111,6 +111,7 @@ pub struct UidFlowPolicy {
     uids: HashSet<u32>,
     mode: PolicyMode,
     block_unresolved: bool,
+    await_owner: bool,
 }
 
 impl UidFlowPolicy {
@@ -124,14 +125,14 @@ impl UidFlowPolicy {
     /// flows. Arm only on kernel >= 5.7.
     #[must_use]
     pub fn enforcing(allowed_uids: HashSet<u32>) -> Self {
-        Self { uids: allowed_uids, mode: PolicyMode::Allowlist, block_unresolved: true }
+        Self { uids: allowed_uids, mode: PolicyMode::Allowlist, block_unresolved: true, await_owner: false }
     }
 
     /// An enforcing denylist policy used by Android's `addDisallowedApplication`
     /// routing shape.
     #[must_use]
     pub fn denying(denied_uids: HashSet<u32>) -> Self {
-        Self { uids: denied_uids, mode: PolicyMode::Denylist, block_unresolved: true }
+        Self { uids: denied_uids, mode: PolicyMode::Denylist, block_unresolved: true, await_owner: false }
     }
 
     /// Consume `self` and let unattributable flows (resolver returns `None`) pass.
@@ -140,6 +141,16 @@ impl UidFlowPolicy {
     pub fn allowing_unresolved(mut self) -> Self {
         self.block_unresolved = false;
         self
+    }
+
+    #[must_use]
+    pub fn awaiting_owner(mut self, await_owner: bool) -> Self {
+        self.await_owner = await_owner;
+        self
+    }
+
+    fn owner_grace(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(if self.await_owner { 1_000 } else { 100 })
     }
 
     /// Whether this policy actively gates flows.
@@ -185,10 +196,7 @@ impl UidFlowPolicy {
         if !self.is_enforcing() {
             // Attribution can delay a new transport briefly; a slow platform
             // resolver must not stop ordinary traffic in a disarmed policy.
-            return if ripdpi_flow_app_attribution::awaiting_flow_attribution(
-                registration_id,
-                std::time::Duration::from_millis(100),
-            ) {
+            return if ripdpi_flow_app_attribution::awaiting_flow_attribution(registration_id, self.owner_grace()) {
                 Verdict::Pending
             } else {
                 Verdict::Allow

@@ -202,6 +202,7 @@ fn reachable_ipv6_is_excluded_by_family_setting_or_address_policy() {
                 domains: Vec::new(),
                 ip_ranges: vec![DestinationIpMatcher { kind: DestinationIpMatcherKind::Cidr, value: "::1/128".into() }],
                 destination_ports: Vec::new(),
+                app_tags: Vec::new(),
             });
         }
         let (mut client, proxy, dns) = proxy_exchange(config, port, false, &[Ipv4Addr::LOCALHOST]);
@@ -233,6 +234,7 @@ fn direct_ipv6_wins_while_ipv4_waits_for_its_socks_greeting() {
         domains: Vec::new(),
         ip_ranges: vec![DestinationIpMatcher { kind: DestinationIpMatcherKind::Cidr, value: "::1/128".into() }],
         destination_ports: Vec::new(),
+        app_tags: Vec::new(),
     });
     let (mut client, proxy, dns) = proxy_exchange(config, port, false, &[Ipv4Addr::LOCALHOST]);
     let mut pending = accept_by(&carrier, Instant::now() + Duration::from_secs(3));

@@ -66,10 +66,10 @@ fn app_scope_preserves_provider_credentials_and_external_proxy_identity() {
         (tcp("127.0.0.1:1080"), "xray-session", Some(scope), "xray-session"),
         (tcp("[::1]:1080"), "xray-session", Some(scope), "xray-session"),
         (tcp("192.0.2.1:1080"), "ripdpi", Some(scope), "ripdpi"),
-        (tcp("127.0.0.1:1080"), "ripdpi", None, "ripdpi"),
+        (tcp("127.0.0.1:1080"), "ripdpi", None, "vpn08:unresolved"),
         (tcp("127.0.0.1:1080"), "ripdpi", Some(scope), "vpn08:11111111-1111-4111-8111-111111111111"),
         (unix.clone(), "ripdpi", Some(scope), "vpn08:11111111-1111-4111-8111-111111111111"),
-        (unix.clone(), "ripdpi", None, "ripdpi"),
+        (unix.clone(), "ripdpi", None, "vpn08:unresolved"),
         (unix, "xray-session", Some(scope), "xray-session"),
     ] {
         let auth = Auth::UserPass { username: username.into(), password: "fixture-token".into() };

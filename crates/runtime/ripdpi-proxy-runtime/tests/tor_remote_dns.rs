@@ -155,6 +155,7 @@ fn tor_domain_failures_preserve_socks_reply_codes_without_dns_or_direct_fallback
                 }],
                 ip_ranges: vec![],
                 destination_ports: vec![],
+                app_tags: Vec::new(),
             });
         }
         let peer = if blocked || command != 1 {

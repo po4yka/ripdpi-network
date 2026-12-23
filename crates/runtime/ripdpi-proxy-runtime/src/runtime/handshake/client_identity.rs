@@ -1,3 +1,4 @@
+use crate::runtime::state::model::destination_routing::AppIdentity;
 use crate::runtime_api::AttemptCorrelationId;
 
 const APP_SCOPE_PREFIX: &str = "vpn08:";
@@ -5,7 +6,7 @@ const APP_SCOPE_PREFIX: &str = "vpn08:";
 #[derive(Clone, Debug, Default)]
 pub(super) struct Socks5ClientIdentity {
     pub(super) attempt_token: Option<AttemptCorrelationId>,
-    pub(super) app_scope: Option<String>,
+    pub(super) app: AppIdentity,
 }
 
 impl Socks5ClientIdentity {
@@ -22,8 +23,9 @@ impl Socks5ClientIdentity {
                         byte.is_ascii_digit() || matches!(byte, b'a'..=b'f')
                     }
                 });
-            return Self { attempt_token: None, app_scope: valid.then(|| scope.to_owned()) };
+            let app = if valid { AppIdentity::Scope(scope.to_owned()) } else { AppIdentity::Unresolved };
+            return Self { attempt_token: None, app };
         }
-        Self { attempt_token: AttemptCorrelationId::new(username), app_scope: None }
+        Self { attempt_token: AttemptCorrelationId::new(username), app: AppIdentity::NotTunneled }
     }
 }

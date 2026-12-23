@@ -22,6 +22,8 @@ pub struct ProxyUiDestinationRoutingRule {
     pub ip_ranges: Vec<ProxyUiDestinationIpMatcher>,
     #[serde(default)]
     pub destination_ports: Vec<ProxyUiDestinationPortRange>,
+    #[serde(default)]
+    pub app_tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]

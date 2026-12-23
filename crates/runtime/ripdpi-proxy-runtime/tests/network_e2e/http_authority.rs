@@ -36,6 +36,7 @@ fn check_authority_policy(blocked_host: &str, blocked: bool) {
             }],
             ip_ranges: Vec::new(),
             destination_ports: Vec::new(),
+            app_tags: Vec::new(),
         }];
         config.destination_routing.canonical_digest = "http-authority-regression".into();
         let proxy = start_proxy(config, None);

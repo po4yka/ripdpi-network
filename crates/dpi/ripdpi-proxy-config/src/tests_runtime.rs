@@ -1150,6 +1150,7 @@ fn destination_routing_field_limits_cover_ip_ranges_and_ports() {
         destination_ports: (1..=256)
             .map(|port| ProxyUiDestinationPortRange { start: port, end_inclusive: port })
             .collect(),
+        app_tags: Vec::new(),
     };
     runtime_config_from_destination_policy(destination_policy_with_digest(vec![exact_rule.clone()]))
         .expect("256 entries in every matcher field must be accepted");

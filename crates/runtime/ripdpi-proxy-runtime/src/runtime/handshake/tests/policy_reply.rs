@@ -65,6 +65,7 @@ fn destination_block_returns_ruleset_denied() {
         domains: vec![],
         ip_ranges: vec![],
         destination_ports: vec![],
+        app_tags: Vec::new(),
     });
     assert_policy_reply(config, false);
 }
