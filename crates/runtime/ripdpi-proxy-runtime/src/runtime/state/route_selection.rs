@@ -10,7 +10,7 @@ pub(in crate::runtime) struct RouteContext {
     destination_routing: DestinationRoutingEvaluator,
     geo_matcher: Option<std::sync::Arc<dyn GeoMatcher + Send + Sync>>,
     awg_dns_servers: Box<[IpAddr]>,
-    pub(super) app: AppIdentity,
+    app: AppIdentity,
 }
 
 impl RouteContext {
@@ -30,6 +30,10 @@ impl RouteContext {
             awg_dns_servers: config.awg_dns_servers.clone().into_boxed_slice(),
             app: AppIdentity::NotTunneled,
         }
+    }
+
+    pub(super) fn for_app(self, app: AppIdentity) -> Self {
+        Self { app, ..self }
     }
 
     fn geo(&self) -> Option<&dyn GeoMatcher> {
