@@ -224,21 +224,30 @@ pub fn send_prepared_with_group<P: platform::TcpDesyncPlatform + 'static>(
                 }
             }
         } else {
-            let bytes_committed = SendStep::TRANSPORT.write(writer, payload).map_err(|error| {
-                let receipt = TcpExecutionReceipt::failed_plain(group, strategy_family, error.bytes_committed());
-                error.with_execution_receipt(receipt)
-            })?;
-            Ok(OutboundSendOutcome {
-                bytes_committed,
-                strategy_family: None,
-                execution_receipt: TcpExecutionReceipt::plain(
-                    TcpExecutionDisposition::ActivationSkipped,
-                    group,
-                    strategy_family,
-                    bytes_committed,
-                ),
-            })
+            send_plain_payload(writer, payload, group, strategy_family)
         }
+    })
+}
+
+pub fn send_plain_payload(
+    writer: &mut TcpStream,
+    payload: &[u8],
+    group: &DesyncGroup,
+    configured_family: Option<&'static str>,
+) -> Result<OutboundSendOutcome, OutboundSendError> {
+    let bytes_committed = SendStep::TRANSPORT.write(writer, payload).map_err(|error| {
+        let receipt = TcpExecutionReceipt::failed_plain(group, configured_family, error.bytes_committed());
+        error.with_execution_receipt(receipt)
+    })?;
+    Ok(OutboundSendOutcome {
+        bytes_committed,
+        strategy_family: None,
+        execution_receipt: TcpExecutionReceipt::plain(
+            TcpExecutionDisposition::ActivationSkipped,
+            group,
+            configured_family,
+            bytes_committed,
+        ),
     })
 }
 

@@ -1,4 +1,4 @@
-use super::super::client_receive::{UdpClientReceiveConfig, receive_and_forward_udp_client_packet};
+use super::super::client_receive::{UdpClientReceiveConfig, UdpPolicyMemory, receive_and_forward_udp_client_packet};
 use super::super::flow_selection::try_advance_udp_preferred_target;
 use super::super::remote_feedback::new_budget;
 use super::*;
@@ -26,6 +26,7 @@ fn split_quic_sni_reselects_the_udp_group_without_moving_the_upstream_port() {
         receiver.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         relay.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         let mut flows = HashMap::new();
+        let mut policy_memory = UdpPolicyMemory::default();
         let mut tracker = QuicClientHelloTracker::default();
         let mut pinned = None;
         let mut buffer = [0u8; 2048];
@@ -46,6 +47,7 @@ fn split_quic_sni_reselects_the_udp_group_without_moving_the_upstream_port() {
                     feedback_budget: new_budget(),
                     last_feedback_id: &mut 0,
                     quic_hellos: &mut tracker,
+                    policy_memory: &mut policy_memory,
                 },
                 &mut flows,
                 &state,
@@ -75,4 +77,110 @@ fn split_quic_sni_reselects_the_udp_group_without_moving_the_upstream_port() {
         assert_eq!(&buffer[..n], &COALESCED[600..]);
         assert_eq!(entry.route.group_index, usize::from(!expect_host));
     }
+}
+
+#[test]
+fn a_datagram_without_a_host_never_leaves_the_rule_server() {
+    let bind = || UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let pieces = COALESCED.as_chunks::<600>().0;
+    let split: Vec<&[u8]> = pieces.iter().map(<[u8; 600]>::as_slice).collect();
+    let short_header: &[u8] = &[0x40; 40];
+    let mut resumed = split.clone();
+    resumed.push(short_header);
+    let as_name = |target: SocketAddr, payload: &[u8]| {
+        let name = target.ip().to_string();
+        let mut packet = vec![0, 0, 0, 3, u8::try_from(name.len()).unwrap()];
+        packet.extend_from_slice(name.as_bytes());
+        packet.extend_from_slice(&target.port().to_be_bytes());
+        packet.extend_from_slice(payload);
+        packet
+    };
+    let cases = [
+        ("example.com", QuicInitialMode::RouteAndCache, split.clone(), 0),
+        ("example.com", QuicInitialMode::Disabled, split.clone(), 0),
+        ("other.example", QuicInitialMode::RouteAndCache, split.clone(), split.len()),
+        ("example.com", QuicInitialMode::RouteAndCache, resumed, 0),
+        ("example.com", QuicInitialMode::RouteAndCache, vec![short_header], 1),
+    ];
+    for ((rule_host, mode, packets, delivered), named) in cases.iter().flat_map(|case| [(case, false), (case, true)]) {
+        let (client, relay, receiver) = (bind(), bind(), bind());
+        receiver.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+        relay.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let target = receiver.local_addr().unwrap();
+        let server = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap();
+        let mut config = RuntimeConfig {
+            groups: vec![DesyncGroup::new(0)],
+            destination_routing: udp_policy_for_host(DestinationRoutingAction::Upstream(server), rule_host),
+            ..Default::default()
+        };
+        config.quic.initial_mode = *mode;
+        let state = test_runtime_state(config);
+        let mut policy_memory = UdpPolicyMemory::default();
+        let mut flows = HashMap::new();
+        let mut tracker = QuicClientHelloTracker::default();
+        let mut pinned = None;
+        let mut buffer = [0u8; 2048];
+        for packet in packets {
+            let request = if named { as_name(target, packet) } else { encode_socks5_udp_packet(target, packet) };
+            client.send_to(&request, relay.local_addr().unwrap()).unwrap();
+            let _ = receive_and_forward_udp_client_packet(
+                &relay,
+                &mut buffer,
+                &mut pinned,
+                UdpClientReceiveConfig {
+                    running: Arc::new(AtomicBool::new(true)),
+                    control_peer_ip: Ipv4Addr::LOCALHOST.into(),
+                    requested_udp_source: client.local_addr().unwrap(),
+                    flow_limit: 4,
+                    feedback_nonce: None,
+                    feedback_budget: new_budget(),
+                    last_feedback_id: &mut 0,
+                    quic_hellos: &mut tracker,
+                    policy_memory: &mut policy_memory,
+                },
+                &mut flows,
+                &state,
+                None,
+                None,
+            );
+        }
+        for packet in packets.iter().take(*delivered) {
+            let (n, _) = receiver.recv_from(&mut buffer).unwrap();
+            assert_eq!(&buffer[..n], *packet);
+        }
+        assert!(receiver.recv_from(&mut buffer).is_err(), "rule for {rule_host} leaked a datagram");
+    }
+}
+
+#[test]
+fn a_different_host_does_not_move_an_active_flow_off_the_rule_server() {
+    let server = SocketAddr::from((Ipv4Addr::LOCALHOST, 20443));
+    let state = test_runtime_state(RuntimeConfig {
+        destination_routing: udp_policy_for_host(DestinationRoutingAction::Upstream(server), "rule.example"),
+        ..Default::default()
+    });
+    let started = Instant::now();
+    let mut policy_memory = UdpPolicyMemory::default();
+    let mut routed_host = |host: Option<&str>, elapsed: u64| {
+        let mut packet = UdpClientPacket {
+            sender: SocketAddr::from((Ipv4Addr::LOCALHOST, 53000)),
+            original_target: SocketAddr::from((Ipv4Addr::LOCALHOST, 443)),
+            payload: b"payload",
+            host: host.map(str::to_owned),
+            preserve_host_in_response: false,
+            cache_host: false,
+            quic_sni: host.map(str::to_owned),
+            host_is_authoritative: false,
+        };
+        let key = packet.flow_key();
+        policy_memory.apply(&state, &mut packet, &key, started + Duration::from_secs(elapsed));
+        packet.host
+    };
+    assert_eq!(routed_host(Some("main.example"), 0).as_deref(), Some("main.example"));
+    assert_eq!(routed_host(None, 0), None);
+    assert_eq!(routed_host(Some("rule.example"), 0).as_deref(), Some("rule.example"));
+    assert_eq!(routed_host(Some("main.example"), 1).as_deref(), Some("rule.example"));
+    assert_eq!(routed_host(None, 120).as_deref(), Some("rule.example"));
+    assert_eq!(routed_host(Some("main.example"), 240).as_deref(), Some("main.example"));
+    assert_eq!(routed_host(None, 240), None);
 }

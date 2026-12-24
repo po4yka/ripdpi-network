@@ -150,6 +150,8 @@ pub fn ripdpi_packets::QuicClientHello::host(&self) -> &[u8]
 pub struct ripdpi_packets::QuicClientHelloTracker<K>
 impl<K: core::cmp::Eq> ripdpi_packets::QuicClientHelloTracker<K>
 pub fn ripdpi_packets::QuicClientHelloTracker<K>::expire(&mut self, std::time::Instant)
+pub fn ripdpi_packets::QuicClientHelloTracker<K>::is_full(&self) -> bool
+pub fn ripdpi_packets::QuicClientHelloTracker<K>::is_pending(&self, &K) -> bool
 pub fn ripdpi_packets::QuicClientHelloTracker<K>::observe(&mut self, K, &[u8], std::time::Instant) -> core::option::Option<ripdpi_packets::QuicClientHello>
 pub fn ripdpi_packets::QuicClientHelloTracker<K>::retain_flows(&mut self, impl core::ops::function::FnMut(&K) -> bool)
 impl<K> core::default::Default for ripdpi_packets::QuicClientHelloTracker<K>

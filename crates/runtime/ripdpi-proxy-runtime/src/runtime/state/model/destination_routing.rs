@@ -13,6 +13,7 @@ pub(in crate::runtime) enum DestinationEgress {
     Tunneled,
     Direct,
     Block,
+    Upstream(SocketAddr),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -107,27 +108,28 @@ impl DestinationRoutingEvaluator {
     ) -> DestinationEgress {
         let canonical_host = host.and_then(canonical_host);
         let mut skipped_app_rule = false;
+        let mut uncertain = false;
         for rule in &self.rules {
+            let action = rule.action;
             match rule.match_state(ip, port, canonical_host.as_deref(), transport, app, geo) {
-                MatchState::Match if skipped_app_rule && rule.action != DestinationEgress::Block => {
+                MatchState::Match if skipped_app_rule && action == DestinationEgress::Direct => {
                     return DestinationEgress::Tunneled;
                 }
-                MatchState::Match => return rule.action,
+                MatchState::Match if uncertain && !action.is_upstream() => return DestinationEgress::Tunneled,
+                MatchState::Match => return action,
                 MatchState::Inconclusive
                     if ip.is_some()
-                        && rule.action != DestinationEgress::Block
+                        && !action.fails_closed()
                         && !rule.app_tags.is_empty()
                         && *app == AppIdentity::Unresolved =>
                 {
                     skipped_app_rule = true;
                 }
-                MatchState::Inconclusive => {
-                    return if ip.is_none() || rule.action == DestinationEgress::Block {
-                        DestinationEgress::Block
-                    } else {
-                        DestinationEgress::Tunneled
-                    };
+                MatchState::Inconclusive if uncertain && !action.is_upstream() => {}
+                MatchState::Inconclusive if ip.is_none() || action.fails_closed() => {
+                    return DestinationEgress::Block;
                 }
+                MatchState::Inconclusive => uncertain = true,
                 MatchState::NoMatch => {}
             }
         }
@@ -224,12 +226,28 @@ impl CompiledIpMatcher {
 }
 
 impl DestinationEgress {
+    fn is_upstream(self) -> bool {
+        matches!(self, Self::Upstream(_))
+    }
+
+    pub(in crate::runtime) fn fails_closed(self) -> bool {
+        matches!(self, Self::Block | Self::Upstream(_))
+    }
+
+    pub(in crate::runtime::state) fn select_upstream(self, tunneled: Option<SocketAddr>) -> Option<SocketAddr> {
+        match self {
+            Self::Tunneled => tunneled,
+            Self::Direct | Self::Block => None,
+            Self::Upstream(addr) => Some(addr),
+        }
+    }
+
     fn from_config(action: DestinationRoutingAction) -> Self {
         match action {
             DestinationRoutingAction::Tunneled => Self::Tunneled,
             DestinationRoutingAction::Direct => Self::Direct,
-            DestinationRoutingAction::Block => Self::Block,
-            _ => Self::Tunneled,
+            DestinationRoutingAction::Upstream(addr) => Self::Upstream(addr),
+            _ => Self::Block,
         }
     }
 }
@@ -344,9 +362,11 @@ mod tests {
         let other = "22222222-2222-4222-8222-222222222222";
         let known = |scope: &str| AppIdentity::Scope(scope.to_owned());
         let target = SocketAddr::from((Ipv4Addr::new(198, 51, 100, 7), 443));
+        let server = SocketAddr::from((Ipv4Addr::LOCALHOST, 20443));
         for (action, matched, unresolved) in [
             (DestinationRoutingAction::Block, DestinationEgress::Block, DestinationEgress::Block),
             (DestinationRoutingAction::Direct, DestinationEgress::Direct, DestinationEgress::Tunneled),
+            (DestinationRoutingAction::Upstream(server), DestinationEgress::Upstream(server), DestinationEgress::Block),
         ] {
             let mut app_rule = rule(action, DestinationRoutingNetwork::Both, vec![], vec![], vec![]);
             app_rule.app_tags = vec![owner[..18].to_owned()];
@@ -384,6 +404,7 @@ mod tests {
             (app_rule(DestinationRoutingAction::Block, "22222222-2222-4222"), DestinationEgress::Block),
             (port_rule(DestinationRoutingAction::Block), DestinationEgress::Block),
             (port_rule(DestinationRoutingAction::Direct), DestinationEgress::Tunneled),
+            (port_rule(DestinationRoutingAction::Upstream(target)), DestinationEgress::Upstream(target)),
         ] {
             let evaluator = DestinationRoutingEvaluator::compile(&DestinationRoutingPolicy {
                 rules: vec![app_rule(DestinationRoutingAction::Direct, &owner[..18]), second],
@@ -417,6 +438,27 @@ mod tests {
         assert_eq!(egress(443, AppIdentity::Scope(scope.to_owned())), DestinationEgress::Block);
         assert_eq!(egress(80, AppIdentity::Scope(scope.to_owned())), DestinationEgress::Tunneled);
         assert_eq!(egress(80, AppIdentity::Unresolved), DestinationEgress::Tunneled);
+    }
+
+    #[test]
+    fn an_unknown_direct_rule_does_not_hide_a_server_rule() {
+        let server = SocketAddr::from((Ipv4Addr::LOCALHOST, 20443));
+        let geo = |action| {
+            let country = DestinationIpMatcher { kind: DestinationIpMatcherKind::GeoIp, value: "ru".into() };
+            rule(action, DestinationRoutingNetwork::Both, vec![], vec![country], vec![])
+        };
+        let any = |action| rule(action, DestinationRoutingNetwork::Both, vec![], vec![], vec![]);
+        let upstream = DestinationRoutingAction::Upstream(server);
+        for (later, expected) in [
+            (any(upstream), DestinationEgress::Upstream(server)),
+            (geo(upstream), DestinationEgress::Block),
+            (any(DestinationRoutingAction::Direct), DestinationEgress::Tunneled),
+            (any(DestinationRoutingAction::Block), DestinationEgress::Tunneled),
+        ] {
+            let target = SocketAddr::from((Ipv4Addr::new(203, 0, 113, 7), 443));
+            let rules = vec![geo(DestinationRoutingAction::Direct), later];
+            assert_eq!(evaluate(rules, target, None, TransportProtocol::Tcp, None), expected);
+        }
     }
 
     #[test]

@@ -102,6 +102,7 @@ pub(super) fn connect_with(
             connected.route.clone(),
             host_hint.map(str::to_owned),
             None,
+            None,
         )
         .map_err(|err| ConnectRelayError::new(err, true))?;
         connected.upstream = upstream;
@@ -126,7 +127,7 @@ pub(super) fn connect_with(
             ));
         }
     };
-    let host = state.relay.extract_relay_payload_host(&payload).or_else(|| host_hint.map(str::to_owned));
+    let host = state.requested_host(target, &payload, host_hint);
     let egress = state.routes.destination_egress(target, host.as_deref(), RuntimeTransportProtocol::Tcp);
     if egress == DestinationEgress::Block {
         return Err(ConnectRelayError::new(

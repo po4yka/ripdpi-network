@@ -36,7 +36,7 @@ pub(super) fn maybe_delay_connect(
     host_hint: Option<&str>,
     handshake: Option<HandshakeKind>,
 ) -> Result<DelayConnect, ConnectRelayError> {
-    let destination_policy_requires_host = host_hint.is_none() && state.routes.may_need_host();
+    let destination_policy_requires_host = state.routes.awaits_host(host_hint);
     if !state.handshake.delayed_connect_enabled() && !destination_policy_requires_host {
         return Ok(DelayConnect::Immediate { success_reply_sent: false });
     }
@@ -84,6 +84,7 @@ pub(super) fn maybe_delay_connect(
         state.handshake.delayed_connect_buffer_size(),
         probe,
         destination_policy_requires_host,
+        &[],
     )
     .map_err(|err| ConnectRelayError::new(err, true))?;
     let payload = match first_request {
@@ -101,7 +102,7 @@ pub(super) fn maybe_delay_connect(
         FirstRequestRead::Pending => return Ok(DelayConnect::Immediate { success_reply_sent: false }),
     };
 
-    let host = state.relay.extract_relay_payload_host(&payload).or_else(|| host_hint.map(ToOwned::to_owned));
+    let host = state.requested_host(target, &payload, host_hint);
     let route = if state.routes.delayed_route_matches_payload(route.group_index, target, &payload, host.as_deref()) {
         route
     } else {
@@ -130,16 +131,38 @@ pub(super) fn maybe_delay_connect(
 /// Reads the client's first request, waiting up to `idle_timeout` for its first byte.
 /// A TLS ClientHello split over several reads is reassembled first, as on the
 /// immediate path, so host matching and desync never see a truncated record.
+pub(super) fn complete_ws_seed(
+    client: &mut ClientStream,
+    state: &RuntimeState,
+    host_hint: Option<&str>,
+    seed: Vec<u8>,
+) -> io::Result<Vec<u8>> {
+    if !state.routes.awaits_host(host_hint) {
+        return Ok(seed);
+    }
+    let size = state.handshake.delayed_connect_buffer_size();
+    match read_first_request(client, size, DESTINATION_HOST_PROBE_TIMEOUT, true, &seed)? {
+        FirstRequestRead::Payload(payload) => Ok(payload),
+        FirstRequestRead::Pending | FirstRequestRead::Closed => Ok(seed),
+    }
+}
+
 fn read_first_request(
     client: &mut ClientStream,
     buffer_size: usize,
     idle_timeout: Duration,
     hostname_policy: bool,
+    seed: &[u8],
 ) -> io::Result<FirstRequestRead> {
     let original_timeout = client.read_timeout()?;
     let mut buffer = vec![0u8; buffer_size];
     let mut assembler = ripdpi_proxy_runtime_adapter::protocol_payload::OutboundRequestAssembler::new(hostname_policy);
     let result = (|| {
+        if !seed.is_empty()
+            && let Some(payload) = assembler.push(seed, Instant::now())?
+        {
+            return Ok(FirstRequestRead::Payload(payload));
+        }
         loop {
             let now = Instant::now();
             if let Err(err) = client.set_read_timeout(Some(assembler.timeout(now).unwrap_or(idle_timeout))) {
@@ -197,6 +220,7 @@ mod tests {
         let config = RuntimeConfig {
             groups: vec![DesyncGroup::new(0)],
             destination_routing: DestinationRoutingPolicy {
+                upstreams: Vec::new(),
                 rules: vec![DestinationRoutingRule {
                     action: DestinationRoutingAction::Direct,
                     network: DestinationRoutingNetwork::Tcp,
@@ -235,6 +259,7 @@ mod tests {
         let config = RuntimeConfig {
             groups: vec![DesyncGroup::new(0)],
             destination_routing: DestinationRoutingPolicy {
+                upstreams: Vec::new(),
                 rules: vec![DestinationRoutingRule {
                     action: DestinationRoutingAction::Direct,
                     network: DestinationRoutingNetwork::Tcp,
@@ -278,6 +303,7 @@ mod tests {
         let config = RuntimeConfig {
             groups: vec![DesyncGroup::new(0)],
             destination_routing: DestinationRoutingPolicy {
+                upstreams: Vec::new(),
                 rules: vec![DestinationRoutingRule {
                     action: DestinationRoutingAction::Direct,
                     network: DestinationRoutingNetwork::Tcp,

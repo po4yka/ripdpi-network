@@ -50,7 +50,7 @@ pub(super) fn connect_delayed_route(
     route: RuntimeConnectionRoute,
     payload: Vec<u8>,
 ) -> Result<UpstreamRoute, ConnectRelayError> {
-    let host = state.relay.extract_relay_payload_host(&payload).or(host_hint);
+    let host = state.requested_host(target, &payload, host_hint.as_deref());
     let same_sni_guard = acquire_same_sni_guard(state, host.as_deref());
     let (upstream, route, cap_guard) =
         super::super::super::routing::connect_target_with_route(target, state, route, Some(&payload), host.clone())
@@ -64,12 +64,13 @@ pub(super) fn connect_ws_seed_route(
     host_hint: Option<String>,
     seed_request: Vec<u8>,
 ) -> Result<UpstreamRoute, ConnectRelayError> {
-    let same_sni_guard = acquire_same_sni_guard(state, host_hint.as_deref());
+    let host = state.requested_host(target, &seed_request, host_hint.as_deref());
+    let same_sni_guard = acquire_same_sni_guard(state, host.as_deref());
     let seed_request = (!seed_request.is_empty()).then_some(seed_request);
     let (upstream, route, cap_guard) =
-        super::super::super::routing::connect_target(target, state, seed_request.as_deref(), true, host_hint.clone())
+        super::super::super::routing::connect_target(target, state, seed_request.as_deref(), true, host.clone())
             .map_err(|err| ConnectRelayError::new(err, true))?;
-    Ok(UpstreamRoute { upstream, route, seed_request, cap_guard, same_sni_guard, host_hint })
+    Ok(UpstreamRoute { upstream, route, seed_request, cap_guard, same_sni_guard, host_hint: host })
 }
 
 /// Pass-through flows carry the client's own TLS stack, so the learned

@@ -92,6 +92,7 @@ fn dynamic_fixture_config() -> FixtureConfig {
 
 fn udp_policy_for_host(action: DestinationRoutingAction, host: &str) -> DestinationRoutingPolicy {
     DestinationRoutingPolicy {
+        upstreams: Vec::new(),
         rules: vec![DestinationRoutingRule {
             action,
             network: DestinationRoutingNetwork::Udp,
@@ -1031,6 +1032,7 @@ fn one_flow_send_error_retires_only_that_flow() {
             feedback_nonce: None,
             feedback_budget: super::remote_feedback::new_budget(),
             quic_hellos: &mut QuicClientHelloTracker::default(),
+            policy_memory: &mut super::client_receive::UdpPolicyMemory::default(),
             last_feedback_id: &mut 0,
         },
         &mut flow_state,
@@ -1090,6 +1092,7 @@ fn flow_send_error_moves_to_the_next_target_candidate() {
             feedback_nonce: None,
             feedback_budget: super::remote_feedback::new_budget(),
             quic_hellos: &mut QuicClientHelloTracker::default(),
+            policy_memory: &mut super::client_receive::UdpPolicyMemory::default(),
             last_feedback_id: &mut 0,
         },
         &mut flow_state,

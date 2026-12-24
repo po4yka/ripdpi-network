@@ -13,7 +13,9 @@ use super::parse_socks5_udp_packet_with_host;
 use super::remote_feedback::{FeedbackBudget, Nonce, udp_feedback};
 use super::sockets::ClientDatagrams;
 use super::upstream_send::send_udp_flow_payload_with_host;
-use crate::runtime::state::{RuntimeState, is_device_local_target_for};
+use crate::runtime::state::model::destination_routing::DestinationEgress;
+use crate::runtime::state::model::types::RuntimeTransportProtocol;
+use crate::runtime::state::{RuntimeState, UDP_FLOW_IDLE_TIMEOUT, is_device_local_target_for, is_ip_literal};
 use crate::runtime_api::AttemptCorrelationId;
 use crate::sync::{Arc, AtomicBool, Ordering};
 
@@ -25,6 +27,7 @@ pub(super) struct UdpClientReceiveConfig<'a> {
     pub(super) feedback_nonce: Option<&'a Nonce>,
     pub(super) feedback_budget: FeedbackBudget,
     pub(super) quic_hellos: &'a mut QuicClientHelloTracker<UdpFlowKey>,
+    pub(super) policy_memory: &'a mut UdpPolicyMemory,
     pub(super) last_feedback_id: &'a mut u64,
 }
 
@@ -68,6 +71,12 @@ pub(super) fn receive_and_forward_udp_client_packet(
             if let Some(id) = datagram_id {
                 *config.last_feedback_id = id;
             }
+            let flow_key = packet.flow_key();
+            if config.policy_memory.holds(state, &packet, &flow_key, flow_state, config.quic_hellos) {
+                return Ok(true);
+            }
+            config.policy_memory.apply(state, &mut packet, &flow_key, now);
+            let held = config.policy_memory.take_held(&flow_key);
             if !ensure_udp_flow_selected(
                 state,
                 protect_path,
@@ -86,6 +95,20 @@ pub(super) fn receive_and_forward_udp_client_packet(
             let entry = flow_state
                 .get_mut(&packet.flow_key())
                 .ok_or_else(|| io::Error::other("udp flow entry missing after selection"))?;
+            for payload in held {
+                state.control.observe(RuntimeEvent::ApplicationTraffic { sent: payload.len() as u64, received: 0 });
+                if let Err(err) = send_udp_flow_payload_with_host(
+                    state,
+                    entry,
+                    &payload,
+                    now,
+                    protect_path,
+                    None,
+                    packet.host.as_deref(),
+                ) {
+                    tracing::debug!(io_error_kind = ?err.kind(), "held QUIC datagram was not sent");
+                }
+            }
             if datagram_id.is_some() && !entry.socks_framed() {
                 entry.remote_feedback.begin(&entry.upstream, datagram_id, &config.feedback_budget);
                 drain_errors(state, client_relay, &packet.flow_key(), entry, config.feedback_nonce)?;
@@ -150,14 +173,15 @@ fn decode_udp_client_packet<'a>(
         return None;
     }
     *udp_client_addr = Some(sender);
-    let authoritative_host = parsed.host.is_some();
+    let host = parsed.host.filter(|host| !is_ip_literal(host));
+    let authoritative_host = host.is_some();
     Some(UdpClientPacket {
         sender,
         original_target: parsed.target,
         payload: parsed.payload,
-        host: parsed.host,
+        host,
         quic_sni: None,
-        preserve_host_in_response: parsed.preserve_host_in_response,
+        preserve_host_in_response: parsed.preserve_host_in_response && authoritative_host,
         cache_host: false,
         host_is_authoritative: authoritative_host,
     })
@@ -171,9 +195,19 @@ impl UdpClientPacket<'_> {
         now: Instant,
     ) -> Option<QuicClientHello> {
         if self.payload.first().is_some_and(|byte| byte & 0xc0 == 0xc0) {
-            if state.quic_observation_enabled() {
+            if state.quic_observation_enabled() || state.routes.may_need_host() {
                 let hello = tracker.observe(self.flow_key(), self.payload, now)?;
                 let mode = state.udp.quic_mode(hello.version);
+                if mode == QuicInitialMode::Disabled
+                    && !self.host_is_authoritative
+                    && let Ok(sni) = std::str::from_utf8(hello.host())
+                    && state
+                        .routes
+                        .destination_egress(self.original_target, Some(sni), RuntimeTransportProtocol::Udp)
+                        .fails_closed()
+                {
+                    self.host = Some(sni.to_owned());
+                }
                 if mode == QuicInitialMode::Disabled && !state.desync.has_socket_lua() {
                     return None;
                 }
@@ -195,6 +229,95 @@ impl UdpClientPacket<'_> {
             self.cache_host = observed.cache_host;
         }
         None
+    }
+}
+
+const MAX_HELD_DATAGRAMS: usize = 64;
+const MAX_REMEMBERED_HOSTS: usize = 1024;
+
+struct RuleHost {
+    host: String,
+    egress: DestinationEgress,
+    last_used: Instant,
+}
+
+#[derive(Default)]
+pub(super) struct UdpPolicyMemory {
+    held: Vec<(UdpFlowKey, Vec<u8>)>,
+    hosts: HashMap<UdpFlowKey, RuleHost>,
+}
+
+impl UdpPolicyMemory {
+    pub(super) fn apply(
+        &mut self,
+        state: &RuntimeState,
+        packet: &mut UdpClientPacket<'_>,
+        key: &UdpFlowKey,
+        now: Instant,
+    ) {
+        if packet.host_is_authoritative || !state.routes.may_need_host() {
+            return;
+        }
+        if let Some(host) = &packet.host {
+            let egress =
+                state.routes.destination_egress(packet.original_target, Some(host), RuntimeTransportProtocol::Udp);
+            if egress.fails_closed() {
+                self.remember(key, RuleHost { host: host.clone(), egress, last_used: now });
+                return;
+            }
+            let on_active_server = self.hosts.get(key).is_some_and(|rule| {
+                matches!(rule.egress, DestinationEgress::Upstream(_))
+                    && now.saturating_duration_since(rule.last_used) < UDP_FLOW_IDLE_TIMEOUT
+            });
+            if !on_active_server {
+                self.hosts.remove(key);
+            }
+        }
+        if let Some(rule) = self.hosts.get_mut(key) {
+            rule.last_used = now;
+            packet.host = Some(rule.host.clone());
+            packet.quic_sni = None;
+            packet.cache_host = false;
+        }
+    }
+
+    fn remember(&mut self, key: &UdpFlowKey, rule: RuleHost) {
+        if self.hosts.len() >= MAX_REMEMBERED_HOSTS
+            && !self.hosts.contains_key(key)
+            && let Some(oldest) = self.hosts.iter().min_by_key(|(_, rule)| rule.last_used).map(|(key, _)| key.clone())
+        {
+            self.hosts.remove(&oldest);
+        }
+        self.hosts.insert(key.clone(), rule);
+    }
+
+    pub(super) fn holds(
+        &mut self,
+        state: &RuntimeState,
+        packet: &UdpClientPacket<'_>,
+        key: &UdpFlowKey,
+        flows: &HashMap<UdpFlowKey, UdpFlowActivationState>,
+        hellos: &QuicClientHelloTracker<UdpFlowKey>,
+    ) -> bool {
+        if packet.host.is_some()
+            || packet.payload.first().is_none_or(|byte| byte & 0xc0 != 0xc0)
+            || !state.routes.may_need_host()
+            || flows.get(key).is_some_and(|flow| flow.host.is_some())
+        {
+            return false;
+        }
+        if !hellos.is_pending(key) {
+            return hellos.is_full() && !flows.contains_key(key) && !self.hosts.contains_key(key);
+        }
+        self.held.retain(|(held, _)| hellos.is_pending(held));
+        if self.held.len() < MAX_HELD_DATAGRAMS {
+            self.held.push((key.clone(), packet.payload.to_vec()));
+        }
+        true
+    }
+
+    pub(super) fn take_held(&mut self, key: &UdpFlowKey) -> Vec<Vec<u8>> {
+        self.held.extract_if(.., |(held, _)| held == key).map(|(_, payload)| payload).collect()
     }
 }
 

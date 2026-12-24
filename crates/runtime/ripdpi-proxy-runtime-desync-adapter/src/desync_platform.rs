@@ -17,7 +17,7 @@ use ripdpi_session::OutboundProgress;
 use crate::sync::AtomicBool;
 
 pub use crate::socket_lua::{PayloadPlan, SocketLuaFlow, SocketLuaStrategies};
-pub use ripdpi_desync_runtime::send_payload_segments as send_lua_payload_segments;
+pub use ripdpi_desync_runtime::{send_payload_segments as send_lua_payload_segments, send_plain_payload};
 pub use ripdpi_runtime_decision_ports::adaptive_ports::{EvolutionAttempt, EvolutionHintContext, FakeTtlAttempt};
 
 pub use ripdpi_desync_runtime::{

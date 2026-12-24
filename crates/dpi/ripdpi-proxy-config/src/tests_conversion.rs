@@ -1458,6 +1458,7 @@ fn active_awg_dns_snapshot_reaches_runtime_without_rewriting_destination_policy(
         }],
         destination_ports: Vec::new(),
         app_tags: Vec::new(),
+        upstream_id: None,
     }]);
     let digest = ui.destination_routing.canonical_digest.clone();
     let json = serde_json::to_string(&ui_payload(ui)).unwrap();
@@ -1603,6 +1604,7 @@ fn destination_routing_accepts_an_app_only_rule_and_rejects_malformed_tags() {
             ip_ranges: Vec::new(),
             destination_ports: Vec::new(),
             app_tags: app_tags.iter().map(ToString::to_string).collect(),
+            upstream_id: None,
         }]);
         runtime_config_from_ui(ui)
     };
@@ -1623,9 +1625,45 @@ fn app_tag_digest_matches_the_kotlin_vector() {
         ip_ranges: Vec::new(),
         destination_ports: vec![ProxyUiDestinationPortRange { start: 443, end_inclusive: 443 }],
         app_tags: vec!["22222222-2222-4222".into(), "11111111-1111-4111".into()],
+        upstream_id: None,
     };
     assert_eq!(
         destination_policy_with_digest(vec![rule]).canonical_digest,
         "be6500451e748391e6fea08cd27f52c4eb489eb8fcbb2a416c70b330ab63f9a9"
     );
+}
+
+#[test]
+fn a_rule_uses_its_server_and_blocks_without_one() {
+    let mut ui = minimal_ui();
+    ui.destination_routing = destination_policy_with_digest(vec![ProxyUiDestinationRoutingRule {
+        action: ProxyUiDestinationRoutingAction::Upstream,
+        network: ProxyUiDestinationRoutingNetwork::Both,
+        domains: Vec::new(),
+        ip_ranges: Vec::new(),
+        destination_ports: vec![ProxyUiDestinationPortRange { start: 443, end_inclusive: 443 }],
+        app_tags: Vec::new(),
+        upstream_id: Some(9_007_199_254_740_993),
+    }]);
+    assert_eq!(
+        ui.destination_routing.canonical_digest,
+        "b320fecbd0130fee64feeb34c5591906fa1b4859a8dca39fcb4dc9f0d5664a43"
+    );
+    let absent = runtime_config_from_ui(ui.clone()).expect("rule without a running server");
+    assert_eq!(absent.destination_routing.rules[0].action, ripdpi_config::DestinationRoutingAction::Block);
+
+    let server = serde_json::json!({"id": 9_007_199_254_740_993_u64, "port": 20443, "username": "u", "password": "p"});
+    ui.destination_routing.upstreams = vec![serde_json::from_value(server).expect("server")];
+    assert!(!format!("{:?}", ui.destination_routing).contains("\"p\""));
+    let config = runtime_config_from_ui(ui.clone()).expect("rule with a running server");
+    let address = "127.0.0.1:20443".parse().unwrap();
+    assert_eq!(config.destination_routing.rules[0].action, ripdpi_config::DestinationRoutingAction::Upstream(address));
+    assert_eq!(config.destination_routing.upstreams[0].auth.as_ref().unwrap().username, "u");
+
+    let mut duplicate = ui.clone();
+    duplicate.destination_routing.upstreams.push(ui.destination_routing.upstreams[0].clone());
+    assert!(runtime_config_from_ui(duplicate).is_err());
+    ui.destination_routing.rules[0].action = ProxyUiDestinationRoutingAction::Direct;
+    let mismatched = destination_policy_with_digest(ui.destination_routing.rules);
+    assert!(runtime_config_from_ui(ProxyUiConfig { destination_routing: mismatched, ..minimal_ui() }).is_err());
 }

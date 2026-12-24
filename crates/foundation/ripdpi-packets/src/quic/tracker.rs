@@ -99,6 +99,14 @@ impl<K: Eq> QuicClientHelloTracker<K> {
         self.attempts.retain(|attempt| keep(&attempt.key));
     }
 
+    pub fn is_full(&self) -> bool {
+        self.attempts.len() < MAX_ATTEMPTS && PENDING.load(Ordering::Relaxed) >= MAX_PROCESS_ATTEMPTS
+    }
+
+    pub fn is_pending(&self, key: &K) -> bool {
+        self.attempts.iter().any(|attempt| attempt.key == *key)
+    }
+
     pub fn expire(&mut self, now: Instant) {
         while self.attempts.front().is_some_and(|attempt| now.saturating_duration_since(attempt.started) >= MAX_AGE) {
             self.attempts.pop_front();

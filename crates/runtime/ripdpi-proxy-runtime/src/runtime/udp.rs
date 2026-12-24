@@ -81,6 +81,7 @@ pub(super) fn udp_associate_loop(
     let flow_limit = state.udp.flow_limit();
     let feedback_budget = remote_feedback::new_budget();
     let mut last_feedback_id = 0;
+    let mut policy_memory = client_receive::UdpPolicyMemory::default();
     let mut quic_hellos = ripdpi_proxy_runtime_adapter::udp_desync::QuicClientHelloTracker::default();
 
     while running.load(Ordering::Relaxed) && !state.control.shutdown_requested() {
@@ -104,6 +105,7 @@ pub(super) fn udp_associate_loop(
                 flow_limit,
                 feedback_nonce: feedback_nonce.as_ref(),
                 quic_hellos: &mut quic_hellos,
+                policy_memory: &mut policy_memory,
                 feedback_budget: feedback_budget.clone(),
                 last_feedback_id: &mut last_feedback_id,
             },

@@ -10,6 +10,7 @@ pub(in crate::runtime) struct RouteContext {
     destination_routing: DestinationRoutingEvaluator,
     geo_matcher: Option<std::sync::Arc<dyn GeoMatcher + Send + Sync>>,
     awg_dns_servers: Box<[IpAddr]>,
+    rule_upstreams: Box<[SocketAddr]>,
     app: AppIdentity,
 }
 
@@ -28,6 +29,7 @@ impl RouteContext {
             destination_routing: DestinationRoutingEvaluator::compile(&config.destination_routing),
             geo_matcher,
             awg_dns_servers: config.awg_dns_servers.clone().into_boxed_slice(),
+            rule_upstreams: config.destination_routing.upstreams.iter().map(|upstream| upstream.addr).collect(),
             app: AppIdentity::NotTunneled,
         }
     }
@@ -42,6 +44,10 @@ impl RouteContext {
 
     pub(in crate::runtime) fn upstream_socks_auth(&self, upstream: SocketAddr) -> Option<&UpstreamSocksAuth> {
         self.connect.upstream_socks_auth(upstream)
+    }
+
+    pub(super) fn is_rule_upstream(&self, peer: SocketAddr) -> bool {
+        self.rule_upstreams.contains(&peer)
     }
 
     fn check_unresolved_domain(&self, host: &str, port: u16) -> io::Result<()> {
@@ -89,11 +95,21 @@ impl RouteContext {
             return None;
         }
         let settings = tcp_route_connect_settings_with(&self.connect, group_index, payload, allow_tfo)?;
+        if let DestinationEgress::Upstream(addr) = egress {
+            return Some(RouteConnectPolicy {
+                tfo_enabled: false,
+                upstream_socks_addr: Some(addr),
+                pre_connect_rcvbuf: None,
+                connect_timeout: settings.connect_timeout,
+                protect_path: settings.protect_path,
+                drop_sack: false,
+                window_clamp: None,
+                strip_timestamps: false,
+            });
+        }
         Some(RouteConnectPolicy {
             tfo_enabled: settings.tfo_enabled,
-            upstream_socks_addr: (egress == DestinationEgress::Tunneled)
-                .then_some(settings.upstream_socks_addr)
-                .flatten(),
+            upstream_socks_addr: egress.select_upstream(settings.upstream_socks_addr),
             pre_connect_rcvbuf: settings.pre_connect_rcvbuf,
             connect_timeout: settings.connect_timeout,
             protect_path: settings.protect_path,
@@ -111,7 +127,8 @@ impl RouteContext {
         egress: DestinationEgress,
     ) -> Option<RouteConnectPolicy> {
         let mut policy = self.connect_policy(route.group_index, None, true, egress)?;
-        policy.tfo_enabled |= route_group_uses_direct_syn_data_with(&self.syn_data, route);
+        policy.tfo_enabled |= !matches!(egress, DestinationEgress::Upstream(_))
+            && route_group_uses_direct_syn_data_with(&self.syn_data, route);
         Some(policy)
     }
 
@@ -135,9 +152,37 @@ impl RouteContext {
     pub(in crate::runtime) fn may_need_host(&self) -> bool {
         self.destination_routing.is_active() && self.destination_routing.may_need_host()
     }
+
+    pub(in crate::runtime) fn awaits_host(&self, hint: Option<&str>) -> bool {
+        self.may_need_host()
+            && hint.is_none_or(|host| {
+                is_ip_literal(host) || ripdpi_proxy_runtime_adapter::ws_bootstrap::is_telegram_dc_host(host)
+            })
+    }
+}
+
+pub(in crate::runtime) fn is_ip_literal(host: &str) -> bool {
+    host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>().is_ok()
 }
 
 impl RuntimeState {
+    pub(in crate::runtime) fn requested_host(
+        &self,
+        target: SocketAddr,
+        payload: &[u8],
+        hint: Option<&str>,
+    ) -> Option<String> {
+        let rule_host = hint.filter(|host| {
+            self.routes.may_need_host()
+                && !self.routes.awaits_host(Some(host))
+                && self.routes.destination_egress(target, Some(host), RuntimeTransportProtocol::Tcp).fails_closed()
+        });
+        rule_host
+            .map(str::to_owned)
+            .or_else(|| self.relay.extract_relay_payload_host(payload))
+            .or_else(|| hint.map(str::to_owned))
+    }
+
     pub(in crate::runtime) fn select_recheck_group(&self, target: SocketAddr, payload: &[u8]) -> Option<usize> {
         self.control.policy_inputs().services.select_recheck_group(target, payload, self.routes.geo())
     }
@@ -373,6 +418,19 @@ mod awg_dns_tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_rule_server_replaces_the_main_upstream_and_never_falls_back() {
+        let server: SocketAddr = "127.0.0.1:20443".parse().unwrap();
+        let state = state(&[DestinationRoutingAction::Upstream(server)], false);
+        let target = "10.77.0.1:443".parse().unwrap();
+        for transport in [RuntimeTransportProtocol::Tcp, RuntimeTransportProtocol::Udp] {
+            let egress = state.routes.destination_egress(target, None, transport);
+            assert_eq!(egress, DestinationEgress::Upstream(server));
+            assert_eq!(state.routes.connect_policy(0, None, true, egress).unwrap().upstream_socks_addr, Some(server));
+            assert_eq!(state.udp.flow_group_policy(0, egress).unwrap().upstream_socks_addr, Some(server));
         }
     }
 }

@@ -115,7 +115,7 @@ impl RuntimeState {
 impl RuntimeState {
     pub(super) fn validate_upstream_socks_auth(config: &RuntimeConfig) -> io::Result<()> {
         let mut policies = HashMap::new();
-        for upstream in config.groups.iter().filter_map(|group| group.policy.ext_socks.as_ref()) {
+        for upstream in config.upstream_socks_configs() {
             let auth = upstream.auth.as_ref();
             if policies.insert(upstream.addr, auth).is_some_and(|previous| previous != auth) {
                 return Err(io::Error::new(

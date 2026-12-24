@@ -1,23 +1,24 @@
 use ripdpi_config::{
     DestinationDomainMatcher, DestinationDomainMatcherKind, DestinationIpMatcher, DestinationIpMatcherKind,
     DestinationPortRange, DestinationRoutingAction, DestinationRoutingNetwork, DestinationRoutingPolicy,
-    DestinationRoutingRule,
+    DestinationRoutingRule, UpstreamSocksAuth, UpstreamSocksConfig,
 };
 use ripdpi_packets::ip::parse_cidr;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use crate::types::{
     ProxyConfigError, ProxyUiDestinationDomainMatcherKind, ProxyUiDestinationIpMatcherKind,
     ProxyUiDestinationRoutingAction, ProxyUiDestinationRoutingConfig, ProxyUiDestinationRoutingNetwork,
-    ProxyUiDestinationRoutingRule,
+    ProxyUiDestinationRoutingRule, ProxyUiDestinationRoutingUpstream,
 };
 
 pub(super) fn convert(policy: ProxyUiDestinationRoutingConfig) -> Result<DestinationRoutingPolicy, ProxyConfigError> {
     validate_policy(&policy)?;
     Ok(DestinationRoutingPolicy {
-        rules: policy.rules.into_iter().map(convert_rule).collect(),
-        default_action: convert_action(policy.default_action),
+        rules: policy.rules.into_iter().map(|rule| convert_rule(rule, &policy.upstreams)).collect(),
+        default_action: DestinationRoutingAction::Tunneled,
         canonical_digest: policy.canonical_digest,
+        upstreams: policy.upstreams.into_iter().map(convert_upstream).collect(),
     })
 }
 
@@ -27,6 +28,13 @@ fn validate_policy(policy: &ProxyUiDestinationRoutingConfig) -> Result<(), Proxy
     }
     if policy.rules.len() > MAX_RULES {
         return Err(invalid(format!("destinationRouting.rules exceeds {MAX_RULES} entries")));
+    }
+    if policy.upstreams.len() > MAX_UPSTREAMS
+        || !all_unique(policy.upstreams.iter().map(|upstream| upstream.id))
+        || !all_unique(policy.upstreams.iter().map(|upstream| upstream.port))
+        || !policy.upstreams.iter().all(is_valid_upstream)
+    {
+        return Err(invalid("destinationRouting.upstreams is invalid"));
     }
     let mut total_matchers = 0usize;
     let mut canonical_length = 0usize;
@@ -69,6 +77,9 @@ fn validate_policy(policy: &ProxyUiDestinationRoutingConfig) -> Result<(), Proxy
 }
 
 fn validate_rule(index: usize, rule: &ProxyUiDestinationRoutingRule) -> Result<(), ProxyConfigError> {
+    if rule.upstream_id.is_some() != (rule.action == ProxyUiDestinationRoutingAction::Upstream) {
+        return Err(invalid(format!("destinationRouting.rules[{index}] has an inconsistent upstream")));
+    }
     validate_field_count(index, "domains", rule.domains.len())?;
     validate_field_count(index, "ipRanges", rule.ip_ranges.len())?;
     validate_field_count(index, "destinationPorts", rule.destination_ports.len())?;
@@ -169,6 +180,11 @@ fn is_canonical_geo_token(value: &str) -> bool {
         && value.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
 }
 
+fn is_valid_upstream(upstream: &ProxyUiDestinationRoutingUpstream) -> bool {
+    let valid = |value: &str| (1..=255).contains(&value.len());
+    upstream.port != 0 && valid(&upstream.username) && valid(&upstream.password.0)
+}
+
 fn is_app_tag(value: &str) -> bool {
     value.len() == 18
         && value.bytes().enumerate().all(|(index, byte)| match index {
@@ -219,6 +235,9 @@ pub(crate) fn compute_canonical_digest(rules: &[ProxyUiDestinationRoutingRule]) 
         app_tags.sort();
         for scope in app_tags {
             digest_put(&mut canonical, &format!("a:{scope}"));
+        }
+        if let Some(id) = rule.upstream_id {
+            digest_put(&mut canonical, &format!("u:{id}"));
         }
         canonical.push(0);
     }
@@ -292,6 +311,7 @@ const fn action_name(action: ProxyUiDestinationRoutingAction) -> &'static str {
         ProxyUiDestinationRoutingAction::Tunneled => "TUNNELED",
         ProxyUiDestinationRoutingAction::Direct => "DIRECT",
         ProxyUiDestinationRoutingAction::Block => "BLOCK",
+        ProxyUiDestinationRoutingAction::Upstream => "UPSTREAM",
     }
 }
 
@@ -342,6 +362,7 @@ fn decimal_length(value: u16) -> usize {
 }
 
 const MAX_RULES: usize = 256;
+const MAX_UPSTREAMS: usize = 8;
 const MAX_ENTRIES_PER_FIELD: usize = 256;
 const MAX_TOTAL_MATCHERS: usize = 1_024;
 const MAX_TOKEN_LENGTH: usize = 253;
@@ -418,9 +439,22 @@ const SHA256_ROUND_CONSTANTS: [u32; 64] = [
     0xc671_78f2,
 ];
 
-fn convert_rule(rule: ProxyUiDestinationRoutingRule) -> DestinationRoutingRule {
+fn convert_rule(
+    rule: ProxyUiDestinationRoutingRule,
+    upstreams: &[ProxyUiDestinationRoutingUpstream],
+) -> DestinationRoutingRule {
     DestinationRoutingRule {
-        action: convert_action(rule.action),
+        action: match rule.action {
+            ProxyUiDestinationRoutingAction::Tunneled => DestinationRoutingAction::Tunneled,
+            ProxyUiDestinationRoutingAction::Direct => DestinationRoutingAction::Direct,
+            ProxyUiDestinationRoutingAction::Block => DestinationRoutingAction::Block,
+            ProxyUiDestinationRoutingAction::Upstream => upstreams
+                .iter()
+                .find(|upstream| Some(upstream.id) == rule.upstream_id)
+                .map_or(DestinationRoutingAction::Block, |upstream| {
+                    DestinationRoutingAction::Upstream(upstream_address(upstream))
+                }),
+        },
         network: match rule.network {
             ProxyUiDestinationRoutingNetwork::Tcp => DestinationRoutingNetwork::Tcp,
             ProxyUiDestinationRoutingNetwork::Udp => DestinationRoutingNetwork::Udp,
@@ -458,11 +492,14 @@ fn convert_rule(rule: ProxyUiDestinationRoutingRule) -> DestinationRoutingRule {
     }
 }
 
-fn convert_action(action: ProxyUiDestinationRoutingAction) -> DestinationRoutingAction {
-    match action {
-        ProxyUiDestinationRoutingAction::Tunneled => DestinationRoutingAction::Tunneled,
-        ProxyUiDestinationRoutingAction::Direct => DestinationRoutingAction::Direct,
-        ProxyUiDestinationRoutingAction::Block => DestinationRoutingAction::Block,
+fn upstream_address(upstream: &ProxyUiDestinationRoutingUpstream) -> SocketAddr {
+    SocketAddr::from((Ipv4Addr::LOCALHOST, upstream.port))
+}
+
+fn convert_upstream(upstream: ProxyUiDestinationRoutingUpstream) -> UpstreamSocksConfig {
+    UpstreamSocksConfig {
+        addr: upstream_address(&upstream),
+        auth: Some(UpstreamSocksAuth { username: upstream.username, password: upstream.password.0 }),
     }
 }
 

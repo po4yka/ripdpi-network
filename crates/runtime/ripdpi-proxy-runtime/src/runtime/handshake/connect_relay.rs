@@ -156,7 +156,7 @@ where
         return Err(ConnectRelayError::owned_stack_required());
     }
     let defer_ws_for_destination =
-        destination_egress == DestinationEgress::Direct || (host_hint.is_none() && state.routes.may_need_host());
+        destination_egress != DestinationEgress::Tunneled || (host_hint.is_none() && state.routes.may_need_host());
 
     if !matches!(reply, SuccessReply::PlainAddress)
         && !defer_ws_for_destination

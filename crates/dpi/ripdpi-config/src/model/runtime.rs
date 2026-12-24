@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 
-use super::{DestinationRoutingPolicy, DesyncGroup};
+use super::{DestinationRoutingPolicy, DesyncGroup, UpstreamSocksConfig};
 
 mod environment;
 mod settings;
@@ -43,6 +43,11 @@ pub struct RuntimeConfig {
 impl RuntimeConfig {
     pub fn actionable_group(&self) -> usize {
         self.groups.iter().position(DesyncGroup::is_actionable).unwrap_or(0)
+    }
+
+    pub fn upstream_socks_configs(&self) -> impl Iterator<Item = &UpstreamSocksConfig> {
+        let groups = self.groups.iter().filter_map(|group| group.policy.ext_socks.as_ref());
+        groups.chain(&self.destination_routing.upstreams)
     }
 }
 

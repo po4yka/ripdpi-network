@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::LocalSocksSecret;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProxyUiDestinationRoutingConfig {
@@ -9,6 +11,17 @@ pub struct ProxyUiDestinationRoutingConfig {
     pub default_action: ProxyUiDestinationRoutingAction,
     #[serde(default)]
     pub canonical_digest: String,
+    #[serde(default, skip_serializing)]
+    pub upstreams: Vec<ProxyUiDestinationRoutingUpstream>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProxyUiDestinationRoutingUpstream {
+    pub id: u64,
+    pub port: u16,
+    pub username: String,
+    pub password: LocalSocksSecret,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -24,6 +37,8 @@ pub struct ProxyUiDestinationRoutingRule {
     pub destination_ports: Vec<ProxyUiDestinationPortRange>,
     #[serde(default)]
     pub app_tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upstream_id: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -34,6 +49,7 @@ pub enum ProxyUiDestinationRoutingAction {
     Tunneled,
     Direct,
     Block,
+    Upstream,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

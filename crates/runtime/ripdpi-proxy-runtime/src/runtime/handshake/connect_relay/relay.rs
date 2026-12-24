@@ -66,6 +66,8 @@ pub(super) fn connect_after_ws_attempt(
     host_hint: Option<String>,
     seed_request: Vec<u8>,
 ) -> Result<(), ConnectRelayError> {
+    let seed_request = super::delay::complete_ws_seed(client, state, host_hint.as_deref(), seed_request)
+        .map_err(|err| ConnectRelayError::new(err, true))?;
     let upstream_route = connect_ws_seed_route(target, state, host_hint, seed_request)?;
     relay_upstream(client, state, target, upstream_route, true, None)
 }

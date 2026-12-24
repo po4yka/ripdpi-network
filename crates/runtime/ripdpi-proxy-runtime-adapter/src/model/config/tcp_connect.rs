@@ -95,7 +95,7 @@ impl TcpRouteConnectSettingsTable {
 
 pub fn tcp_route_connect_settings_table(config: &RuntimeConfig) -> TcpRouteConnectSettingsTable {
     let mut upstream_socks_auth: Vec<(SocketAddr, UpstreamSocksAuth)> = Vec::new();
-    for upstream in config.groups.iter().filter_map(|group| group.policy.ext_socks.as_ref()) {
+    for upstream in config.upstream_socks_configs() {
         if let Some(auth) = &upstream.auth
             && !upstream_socks_auth.iter().any(|(addr, _)| *addr == upstream.addr)
         {
