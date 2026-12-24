@@ -113,7 +113,7 @@ members = [
 
 [workspace.package]
 edition = "2024"
-version = "0.4.1"
+version = "0.4.2"
 license = "AGPL-3.0-only"
 
 [workspace.dependencies]
@@ -242,7 +242,7 @@ anyhow = "1"
 # pinned explicitly so a default-features purge cannot drop either es_version. See
 # ripdpi-dns-resolver dnscrypt::cipher.
 crypto_secretbox = { version = "0.1.1", default-features = false, features = ["alloc", "chacha20", "salsa20"] }
-etherparse = "0.21.1"
+etherparse = "0.21.2"
 psl = "2.1.253"
 hex = "0.4"
 libc = "0.2"
