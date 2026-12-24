@@ -4,12 +4,18 @@ use crate::model::config::WsTunnelSettings;
 
 pub use ripdpi_ws_bootstrap::*;
 
+const TELEGRAM_DC_HOST_PREFIX: &str = "telegram-dc";
+
 pub fn detect_telegram_dc(target: SocketAddr) -> Option<u8> {
     tunnel_target(target).map(ripdpi_ws_bootstrap::TelegramDc::number)
 }
 
 pub fn telegram_dc_host(dc: u8) -> String {
-    format!("telegram-dc{dc}")
+    format!("{TELEGRAM_DC_HOST_PREFIX}{dc}")
+}
+
+pub fn is_telegram_dc_host(host: &str) -> bool {
+    host.strip_prefix(TELEGRAM_DC_HOST_PREFIX).is_some_and(|dc| dc.parse::<u8>().is_ok())
 }
 
 pub fn tunnel_target(target: SocketAddr) -> Option<ripdpi_ws_bootstrap::TelegramDc> {

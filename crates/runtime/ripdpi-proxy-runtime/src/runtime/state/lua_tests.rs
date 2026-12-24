@@ -13,10 +13,14 @@ fn lua_runtime(script: &str) -> (RuntimeState, tempfile::TempDir) {
 }
 
 fn lua_runtime_with_matcher(script: &str, matcher: &str) -> (RuntimeState, tempfile::TempDir) {
+    lua_runtime_with_config(script, matcher, RuntimeConfig::default())
+}
+
+fn lua_runtime_with_config(script: &str, matcher: &str, config: RuntimeConfig) -> (RuntimeState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("candidate.lua"), script).unwrap();
     let state = RuntimeState::test_with_context(
-        RuntimeConfig::default(),
+        config,
         Some(ProxyRuntimeContext {
             strategy_chain_yaml: Some(format!(
                 "version: 1\nstrategies:\n  - id: socket\n{matcher}    on_fail: fallback_plain\n    steps:\n      - type: lua\n        function: candidate\n        script_paths: [candidate.lua]\n"
@@ -240,4 +244,24 @@ fn lua_nonroot_tcp_reads_physical_socket_mss_on_each_send() {
             assert_eq!(received, expected);
         }
     }
+}
+
+#[test]
+fn rule_server_connection_carries_the_payload_unchanged() {
+    use ripdpi_proxy_runtime_adapter::model::config::UpstreamSocksConfig;
+    let (mut writer, mut reader) = connected_pair();
+    let mut config = RuntimeConfig::default();
+    let upstream = UpstreamSocksConfig { addr: writer.peer_addr().unwrap(), auth: None };
+    config.destination_routing.upstreams.push(upstream);
+    let script = "function candidate(d) return 'x'..d.dis.payload end";
+    let (state, _dir) = lua_runtime_with_config(script, "", config);
+    let flow = state.desync.new_lua_flow().unwrap();
+
+    let result = send(&state, &mut writer, &flow, b"abcdef");
+
+    drop(writer);
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes).unwrap();
+    assert_eq!(bytes, b"abcdef");
+    assert_eq!(result.strategy_family, None);
 }

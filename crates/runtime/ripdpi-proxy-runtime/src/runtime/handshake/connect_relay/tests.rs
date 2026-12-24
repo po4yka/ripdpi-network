@@ -705,3 +705,69 @@ fn pass_through_same_host_connections_beyond_default_cap_are_all_admitted() {
 }
 
 mod app_scope;
+
+fn server_rule_state(domain: &str) -> RuntimeState {
+    use ripdpi_proxy_runtime_adapter::model::config::{
+        DestinationDomainMatcher, DestinationDomainMatcherKind, DestinationRoutingAction, DestinationRoutingNetwork,
+        DestinationRoutingPolicy, DestinationRoutingRule,
+    };
+    let stopped = std::net::TcpListener::bind("127.0.0.1:0").expect("bind").local_addr().expect("address");
+    runtime_state(
+        RuntimeConfig {
+            destination_routing: DestinationRoutingPolicy {
+                rules: vec![DestinationRoutingRule {
+                    action: DestinationRoutingAction::Upstream(stopped),
+                    network: DestinationRoutingNetwork::Tcp,
+                    domains: vec![DestinationDomainMatcher {
+                        kind: DestinationDomainMatcherKind::Exact,
+                        value: domain.to_owned(),
+                    }],
+                    ip_ranges: vec![],
+                    destination_ports: vec![],
+                    app_tags: vec![],
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        None,
+    )
+}
+
+#[test]
+fn a_partial_seed_after_the_ws_attempt_still_finds_the_rule_host() {
+    use std::io::Write;
+    let main = std::net::TcpListener::bind("127.0.0.1:0").expect("bind main target");
+    main.set_nonblocking(true).expect("nonblocking");
+    let request = format!("GET /{} HTTP/1.1\r\nHost: rule.example\r\n\r\n", "a".repeat(80));
+    let (mut peer, mut client) = connected_pair();
+    peer.write_all(&request.as_bytes()[64..]).expect("rest of the request");
+
+    let result = connect_after_ws_attempt(
+        &mut client,
+        main.local_addr().expect("target"),
+        &server_rule_state("rule.example"),
+        Some("telegram-dc2".to_owned()),
+        request.as_bytes()[..64].to_vec(),
+    );
+
+    assert!(result.is_err());
+    assert_eq!(main.accept().expect_err("no main connect").kind(), std::io::ErrorKind::WouldBlock);
+}
+
+#[test]
+fn a_different_payload_host_does_not_replace_a_requested_rule_host() {
+    let target = SocketAddr::from(([198, 51, 100, 7], 443));
+    let state = server_rule_state("rule.example");
+    let payload = b"GET / HTTP/1.1\r\nHost: front.example\r\n\r\n";
+    for (hint, expected) in [
+        (Some("rule.example"), "rule.example"),
+        (Some("other.example"), "front.example"),
+        (Some("telegram-dc2"), "front.example"),
+        (Some("198.51.100.7"), "front.example"),
+        (Some("[2001:db8::7]"), "front.example"),
+        (None, "front.example"),
+    ] {
+        assert_eq!(state.requested_host(target, payload, hint).as_deref(), Some(expected));
+    }
+}

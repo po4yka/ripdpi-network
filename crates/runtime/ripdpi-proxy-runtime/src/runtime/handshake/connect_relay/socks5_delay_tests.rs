@@ -111,6 +111,7 @@ fn a_payload_block_closes_the_provisional_connection_without_application_bytes()
     let origin = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let config = RuntimeConfig {
         destination_routing: DestinationRoutingPolicy {
+            upstreams: Vec::new(),
             rules: vec![DestinationRoutingRule {
                 action: DestinationRoutingAction::Block,
                 network: DestinationRoutingNetwork::Tcp,

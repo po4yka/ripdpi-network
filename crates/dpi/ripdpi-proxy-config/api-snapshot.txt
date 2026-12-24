@@ -35,6 +35,7 @@ pub ripdpi_proxy_config::ProxyUiDestinationIpMatcherKind::GeoIp
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingAction::Block
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingAction::Direct
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingAction::Tunneled
+pub ripdpi_proxy_config::ProxyUiDestinationRoutingAction::Upstream
 #[non_exhaustive] pub enum ripdpi_proxy_config::ProxyUiDestinationRoutingNetwork
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingNetwork::Both
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingNetwork::Tcp
@@ -172,6 +173,7 @@ pub struct ripdpi_proxy_config::ProxyUiDestinationRoutingConfig
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingConfig::canonical_digest: alloc::string::String
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingConfig::default_action: ripdpi_proxy_config::ProxyUiDestinationRoutingAction
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingConfig::rules: alloc::vec::Vec<ripdpi_proxy_config::ProxyUiDestinationRoutingRule>
+pub ripdpi_proxy_config::ProxyUiDestinationRoutingConfig::upstreams: alloc::vec::Vec<ripdpi_proxy_config::types::destination_routing::ProxyUiDestinationRoutingUpstream>
 pub struct ripdpi_proxy_config::ProxyUiDestinationRoutingRule
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingRule::action: ripdpi_proxy_config::ProxyUiDestinationRoutingAction
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingRule::app_tags: alloc::vec::Vec<alloc::string::String>
@@ -179,6 +181,7 @@ pub ripdpi_proxy_config::ProxyUiDestinationRoutingRule::destination_ports: alloc
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingRule::domains: alloc::vec::Vec<ripdpi_proxy_config::ProxyUiDestinationDomainMatcher>
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingRule::ip_ranges: alloc::vec::Vec<ripdpi_proxy_config::ProxyUiDestinationIpMatcher>
 pub ripdpi_proxy_config::ProxyUiDestinationRoutingRule::network: ripdpi_proxy_config::ProxyUiDestinationRoutingNetwork
+pub ripdpi_proxy_config::ProxyUiDestinationRoutingRule::upstream_id: core::option::Option<u64>
 pub struct ripdpi_proxy_config::ProxyUiFakePacketConfig
 pub ripdpi_proxy_config::ProxyUiFakePacketConfig::adaptive_fake_ttl_delta: i32
 pub ripdpi_proxy_config::ProxyUiFakePacketConfig::adaptive_fake_ttl_enabled: bool

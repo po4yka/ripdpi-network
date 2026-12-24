@@ -105,6 +105,7 @@ pub(in crate::runtime) mod model;
 mod relay;
 use super::relay_context::RelayContext;
 mod route_selection;
+pub(in crate::runtime) use route_selection::is_ip_literal;
 mod silent_retries;
 mod udp;
 

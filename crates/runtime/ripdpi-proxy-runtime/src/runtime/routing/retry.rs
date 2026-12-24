@@ -175,8 +175,9 @@ pub(in crate::runtime) fn reconnect_target(
     route: RuntimeConnectionRoute,
     host: Option<String>,
     payload: Option<&[u8]>,
+    egress: Option<DestinationEgress>,
 ) -> io::Result<(TcpStream, RuntimeConnectionRoute, Option<ExitIpSessionGuard>)> {
-    reconnect_target_with_tfo_mode(target, state, route, host, payload, true)
+    reconnect_target_with_tfo_mode(target, state, route, host, payload, true, egress)
 }
 
 pub(in crate::runtime) fn reconnect_target_without_tfo(
@@ -185,8 +186,9 @@ pub(in crate::runtime) fn reconnect_target_without_tfo(
     route: RuntimeConnectionRoute,
     host: Option<String>,
     payload: Option<&[u8]>,
+    egress: Option<DestinationEgress>,
 ) -> io::Result<(TcpStream, RuntimeConnectionRoute, Option<ExitIpSessionGuard>)> {
-    reconnect_target_with_tfo_mode(target, state, route, host, payload, false)
+    reconnect_target_with_tfo_mode(target, state, route, host, payload, false, egress)
 }
 
 fn reconnect_target_with_tfo_mode(
@@ -196,9 +198,11 @@ fn reconnect_target_with_tfo_mode(
     host: Option<String>,
     payload: Option<&[u8]>,
     allow_tfo: bool,
+    egress: Option<DestinationEgress>,
 ) -> io::Result<(TcpStream, RuntimeConnectionRoute, Option<ExitIpSessionGuard>)> {
     state.silent_retries.note_upstream_timeout(false);
-    let egress = state.routes.destination_egress(target, host.as_deref(), RuntimeTransportProtocol::Tcp);
+    let egress = egress
+        .unwrap_or_else(|| state.routes.destination_egress(target, host.as_deref(), RuntimeTransportProtocol::Tcp));
     if egress == DestinationEgress::Block {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "destination blocked by routing policy"));
     }
@@ -283,6 +287,7 @@ mod tests {
 
     fn policy_for_host(action: DestinationRoutingAction, host: &str) -> DestinationRoutingPolicy {
         DestinationRoutingPolicy {
+            upstreams: Vec::new(),
             rules: vec![DestinationRoutingRule {
                 action,
                 network: DestinationRoutingNetwork::Tcp,
@@ -420,7 +425,7 @@ mod tests {
         let route = RuntimeConnectionRoute { group_index: 0, attempted_mask: 1, route_advances: 0 };
 
         let (stream, actual_route, cap_guard) =
-            reconnect_target_without_tfo(target, &state, route, Some("example.com".to_string()), None)
+            reconnect_target_without_tfo(target, &state, route, Some("example.com".to_string()), None, None)
                 .expect("reconnect succeeds");
 
         assert_eq!(actual_route.group_index, 0);
@@ -450,6 +455,7 @@ mod tests {
         let config = RuntimeConfig {
             groups: vec![DesyncGroup::new(0)],
             destination_routing: DestinationRoutingPolicy {
+                upstreams: Vec::new(),
                 rules: vec![DestinationRoutingRule {
                     action: DestinationRoutingAction::Block,
                     network: DestinationRoutingNetwork::Tcp,
@@ -469,11 +475,17 @@ mod tests {
         let state = RuntimeState::test(config);
         let route = RuntimeConnectionRoute { group_index: 0, attempted_mask: 1, route_advances: 0 };
 
-        let err =
-            reconnect_target_without_tfo(target, &state, route.clone(), Some("blocked.example".to_string()), None)
-                .expect_err("the host rule blocks the replacement");
+        let err = reconnect_target_without_tfo(
+            target,
+            &state,
+            route.clone(),
+            Some("blocked.example".to_string()),
+            None,
+            None,
+        )
+        .expect_err("the host rule blocks the replacement");
         assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
-        assert!(reconnect_target_without_tfo(target, &state, route, None, None).is_ok());
+        assert!(reconnect_target_without_tfo(target, &state, route, None, None, None).is_ok());
     }
 
     #[test]
@@ -485,7 +497,7 @@ mod tests {
         let state = RuntimeState::test(config);
         let route = RuntimeConnectionRoute { group_index: 0, attempted_mask: 1, route_advances: 0 };
 
-        let err = reconnect_target(target, &state, route, Some("example.com".to_string()), None)
+        let err = reconnect_target(target, &state, route, Some("example.com".to_string()), None, None)
             .expect_err("closed listener should fail");
 
         assert!(
@@ -584,7 +596,7 @@ mod tests {
 
         let connect = connect_target(target, &state, None, true, None).expect_err("connect after stop");
         let route = RuntimeConnectionRoute { group_index: 0, attempted_mask: 1, route_advances: 0 };
-        let reconnect = reconnect_target(target, &state, route, None, None).expect_err("reconnect after stop");
+        let reconnect = reconnect_target(target, &state, route, None, None, None).expect_err("reconnect after stop");
 
         assert_eq!(connect.kind(), io::ErrorKind::ConnectionAborted);
         assert_eq!(reconnect.kind(), io::ErrorKind::ConnectionAborted);

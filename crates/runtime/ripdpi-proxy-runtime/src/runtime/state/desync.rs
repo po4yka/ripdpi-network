@@ -68,7 +68,16 @@ impl RuntimeState {
         writer: &mut TcpStream,
         request: DesyncSendRequest<'_>,
     ) -> Result<OutboundSendOutcome, OutboundSendError> {
-        send_tcp_desync_payload(writer, self.desync.tcp_desync_execution_context(self.control.policy_inputs()), request)
+        let context = self.desync.tcp_desync_execution_context(self.control.policy_inputs());
+        if writer.peer_addr().is_ok_and(|peer| self.routes.is_rule_upstream(peer)) {
+            return ripdpi_proxy_runtime_adapter::desync_platform::send_plain_payload(
+                writer,
+                request.payload,
+                &ripdpi_proxy_runtime_adapter::model::config::DesyncGroup::new(request.group_index),
+                None,
+            );
+        }
+        send_tcp_desync_payload(writer, context, request)
     }
     pub(in crate::runtime) fn record_desync_execution_evidence(
         &self,

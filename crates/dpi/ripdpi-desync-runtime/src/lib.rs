@@ -31,7 +31,7 @@ mod types;
 pub use activation::activation_context_from_progress;
 pub use capability_policy::apply_tcp_capability_policy;
 pub use strategy_family::primary_tcp_strategy_family;
-pub use tcp::{send_payload_segments, send_prepared_with_group};
+pub use tcp::{send_payload_segments, send_plain_payload, send_prepared_with_group};
 pub use transport_io::WriteProgressError;
 pub use types::{
     OutboundSendError, OutboundSendOutcome, PcapHook, TcpExecutionDisposition, TcpExecutionReceipt, TcpFallbackReason,

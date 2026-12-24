@@ -1,13 +1,23 @@
+use std::net::SocketAddr;
+
+use super::UpstreamSocksConfig;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DestinationRoutingPolicy {
     pub rules: Vec<DestinationRoutingRule>,
     pub default_action: DestinationRoutingAction,
     pub canonical_digest: String,
+    pub upstreams: Vec<UpstreamSocksConfig>,
 }
 
 impl Default for DestinationRoutingPolicy {
     fn default() -> Self {
-        Self { rules: Vec::new(), default_action: DestinationRoutingAction::Tunneled, canonical_digest: String::new() }
+        Self {
+            rules: Vec::new(),
+            default_action: DestinationRoutingAction::Tunneled,
+            canonical_digest: String::new(),
+            upstreams: Vec::new(),
+        }
     }
 }
 
@@ -27,6 +37,7 @@ pub enum DestinationRoutingAction {
     Tunneled,
     Direct,
     Block,
+    Upstream(SocketAddr),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

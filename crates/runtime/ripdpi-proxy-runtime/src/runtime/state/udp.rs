@@ -63,7 +63,7 @@ impl UdpContext {
             packet: runtime_udp_packet_settings(group.packet),
             source_rebind: RuntimeUdpSourceRebindPolicy { after_handshake: group.source_rebind.after_handshake },
             execution_family: group.execution_family,
-            upstream_socks_addr: (egress == DestinationEgress::Tunneled).then_some(group.upstream_socks_addr).flatten(),
+            upstream_socks_addr: egress.select_upstream(group.upstream_socks_addr),
             connect_timeout: group.connect_timeout,
         })
     }

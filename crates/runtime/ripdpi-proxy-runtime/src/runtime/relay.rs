@@ -5,6 +5,8 @@ mod freeze;
 mod half_close;
 mod pending_response;
 mod platform;
+#[cfg(test)]
+mod rule_server_tests;
 mod session;
 #[cfg(all(test, not(feature = "loom")))]
 mod session_limit_tests;

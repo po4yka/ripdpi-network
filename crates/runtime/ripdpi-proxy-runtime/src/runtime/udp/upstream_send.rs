@@ -5,6 +5,7 @@ use ripdpi_proxy_runtime_adapter::udp_desync::UdpDesyncAction;
 
 use super::flow::UdpFlowActivationState;
 use crate::runtime::state::RuntimeState;
+use crate::runtime::state::model::destination_routing::DestinationEgress;
 
 #[cfg(test)]
 pub(super) fn send_udp_flow_payload(
@@ -36,6 +37,7 @@ pub(super) fn send_udp_flow_payload_with_host(
     let lua_host = packet_host
         .or_else(|| if payload.first().is_some_and(|byte| byte & 0xc0 == 0xc0) { None } else { entry.host.as_deref() });
     if let Some(flow) = &entry.lua_flow
+        && !matches!(entry.destination_egress, DestinationEgress::Upstream(_))
         && let Some(plan) =
             flow.plan_udp(entry.upstream.local_addr()?, entry.current_target, payload, lua_host, hello)?
     {

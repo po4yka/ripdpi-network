@@ -165,6 +165,7 @@ fn delayed_socks4_and_socks4a_apply_payload_policy_before_forwarding() {
         let origin = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let mut config = config();
         config.destination_routing = DestinationRoutingPolicy {
+            upstreams: Vec::new(),
             rules: vec![DestinationRoutingRule {
                 action: DestinationRoutingAction::Block,
                 network: DestinationRoutingNetwork::Tcp,

@@ -25,6 +25,7 @@ pub(super) fn destination_policy_with_digest(
         rules,
         default_action: ProxyUiDestinationRoutingAction::Tunneled,
         canonical_digest,
+        upstreams: Vec::new(),
     }
 }
 
@@ -45,6 +46,7 @@ pub(super) fn exact_aggregate_boundary_policy() -> ProxyUiDestinationRoutingConf
             ip_ranges: Vec::new(),
             destination_ports: Vec::new(),
             app_tags: Vec::new(),
+            upstream_id: None,
         })
         .collect();
     destination_policy_with_digest(rules)

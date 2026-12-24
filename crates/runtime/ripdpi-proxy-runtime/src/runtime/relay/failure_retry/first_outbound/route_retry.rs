@@ -11,6 +11,7 @@ use crate::runtime::routing::{
     advance_route_for_failure, emit_failure_classified, reconnect_target, reconnect_target_without_tfo,
 };
 use crate::runtime::state::RuntimeState;
+use crate::runtime::state::model::destination_routing::DestinationEgress;
 use crate::runtime::state::model::desync::{EvolutionAttempt, FakeTtlAttempt, OutboundSendError};
 use crate::runtime::state::model::failure::{RuntimeClassifiedFailure, RuntimeFailureAction, RuntimeFailureClass};
 use crate::runtime::state::model::types::RuntimeConnectionRoute;
@@ -31,6 +32,7 @@ pub(super) struct FirstResponseFailureContext<'a> {
     pub(super) target: SocketAddr,
     pub(super) route: &'a RuntimeConnectionRoute,
     pub(super) host: Option<String>,
+    pub(super) egress: Option<DestinationEgress>,
     pub(super) original_request: &'a [u8],
     /// Whether the socket that failed used TCP Fast Open.
     pub(super) socket_used_tfo: bool,
@@ -43,6 +45,7 @@ pub(super) struct FirstWriteFailureContext<'a> {
     pub(super) target: SocketAddr,
     pub(super) route: &'a RuntimeConnectionRoute,
     pub(super) host: Option<String>,
+    pub(super) egress: Option<DestinationEgress>,
     pub(super) original_request: &'a [u8],
     pub(super) upstream: &'a TcpStream,
     pub(super) err: OutboundSendError,
@@ -59,6 +62,7 @@ pub(super) fn handle_first_write_failure(
         target,
         route,
         host,
+        egress,
         original_request,
         upstream,
         err,
@@ -80,7 +84,7 @@ pub(super) fn handle_first_write_failure(
             group_index = route.group_index,
             "retrying first outbound connect without TCP Fast Open for SynData"
         );
-        return reconnect_without_tfo(state, target, route, host, original_request, retry_state);
+        return reconnect_without_tfo(state, target, route, host, egress, original_request, retry_state);
     }
 
     emit_failure_classified(state, target, &failure, host.as_deref());
@@ -98,7 +102,7 @@ pub(super) fn handle_first_write_failure(
         state.silent_retries.note_upstream_timeout(failure.class == RuntimeFailureClass::SilentDrop);
         return Err(err.into_io_error());
     };
-    reconnect_route(state, target, next_route, host, original_request)
+    reconnect_route(state, target, next_route, host, egress, original_request)
 }
 
 pub(super) fn handle_first_response_failure(
@@ -120,6 +124,7 @@ pub(super) fn handle_first_response_failure(
             context.target,
             context.route,
             context.host,
+            context.egress,
             context.original_request,
             retry_state,
         )
@@ -138,8 +143,15 @@ pub(super) fn handle_first_response_failure(
         session_state.fake_ttl_attempt,
         session_state.evolution_attempt,
     )? {
-        return reconnect_route(context.state, context.target, next_route, context.host, context.original_request)
-            .map(Some);
+        return reconnect_route(
+            context.state,
+            context.target,
+            next_route,
+            context.host,
+            context.egress,
+            context.original_request,
+        )
+        .map(Some);
     }
 
     if context.failure.action == RuntimeFailureAction::ResolverOverrideRecommended {
@@ -170,12 +182,13 @@ fn reconnect_without_tfo(
     target: SocketAddr,
     route: &RuntimeConnectionRoute,
     host: Option<String>,
+    egress: Option<DestinationEgress>,
     original_request: &[u8],
     retry_state: &mut RouteRetryState,
 ) -> io::Result<ReconnectedRoute> {
     retry_state.syn_data_retry_attempted = true;
     let (upstream, route, cap_guard) =
-        reconnect_target_without_tfo(target, state, route.clone(), host, Some(original_request))?;
+        reconnect_target_without_tfo(target, state, route.clone(), host, Some(original_request), egress)?;
     Ok(ReconnectedRoute { upstream, cap_guard, route })
 }
 
@@ -184,9 +197,10 @@ fn reconnect_route(
     target: SocketAddr,
     route: RuntimeConnectionRoute,
     host: Option<String>,
+    egress: Option<DestinationEgress>,
     original_request: &[u8],
 ) -> io::Result<ReconnectedRoute> {
-    let (upstream, route, cap_guard) = reconnect_target(target, state, route, host, Some(original_request))?;
+    let (upstream, route, cap_guard) = reconnect_target(target, state, route, host, Some(original_request), egress)?;
     Ok(ReconnectedRoute { upstream, cap_guard, route })
 }
 
@@ -246,6 +260,7 @@ mod tests {
                 target: listener.local_addr().expect("target"),
                 route: &route(),
                 host: None,
+                egress: None,
                 original_request: b"request",
                 upstream: &upstream,
                 err: OutboundSendError::transport(io::Error::from(io::ErrorKind::ConnectionReset)),
@@ -286,6 +301,7 @@ mod tests {
                 target,
                 route: &route,
                 host: Some("example.com".to_string()),
+                egress: None,
                 original_request: b"GET / HTTP/1.1\r\n\r\n",
                 socket_used_tfo: false,
                 failure: &failure,
@@ -320,6 +336,7 @@ mod tests {
                 target,
                 route: &route,
                 host: None,
+                egress: None,
                 original_request: b"GET / HTTP/1.1\r\n\r\n",
                 socket_used_tfo: false,
                 failure: &failure,
@@ -354,6 +371,7 @@ mod tests {
                 target,
                 route: &route,
                 host: None,
+                egress: None,
                 original_request: b"GET / HTTP/1.1\r\n\r\n",
                 socket_used_tfo: false,
                 failure: &failure,
@@ -393,6 +411,7 @@ mod tests {
                     target: listener.local_addr().expect("target"),
                     route: &current_route,
                     host: None,
+                    egress: None,
                     original_request: b"GET / HTTP/1.1\r\nHost: example.test\r\n\r\n",
                     socket_used_tfo: false,
                     failure: &failure,

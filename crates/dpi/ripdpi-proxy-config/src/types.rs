@@ -24,6 +24,7 @@ pub use destination_routing::{
     ProxyUiDestinationDomainMatcher, ProxyUiDestinationDomainMatcherKind, ProxyUiDestinationIpMatcher,
     ProxyUiDestinationIpMatcherKind, ProxyUiDestinationPortRange, ProxyUiDestinationRoutingAction,
     ProxyUiDestinationRoutingConfig, ProxyUiDestinationRoutingNetwork, ProxyUiDestinationRoutingRule,
+    ProxyUiDestinationRoutingUpstream,
 };
 pub use desync::{
     ProxyUiChainConfig, ProxyUiFakePacketConfig, ProxyUiHostAutolearnConfig, ProxyUiHostsConfig,
@@ -41,9 +42,7 @@ pub use network::{CellularSnapshot, NetworkSnapshot, WifiSnapshot};
 pub use payload::{ProxyConfigError, ProxyConfigPayload, ProxySessionOverrides, RuntimeConfigEnvelope};
 // Schema-version envelope validation -- consumed by the `convert` entry points.
 pub(crate) use payload::validate_schema_version;
-#[cfg(test)]
-pub(crate) use relay::LocalSocksSecret;
-pub use relay::ProxyUiRelayConfig;
+pub use relay::{LocalSocksSecret, ProxyUiRelayConfig};
 pub use runtime_context::{
     ProxyConnectionConcurrencyPolicy, ProxyDirectPathCapability, ProxyEncryptedDnsContext, ProxyLogContext,
     ProxyMorphPolicy, ProxyPreferredEdge, ProxyRuntimeContext,
