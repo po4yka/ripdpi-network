@@ -111,15 +111,11 @@ impl DestinationRoutingEvaluator {
         let mut uncertain = false;
         for rule in &self.rules {
             let action = DestinationEgress::from_config(rule.action);
-            let requires_server = matches!(
-                rule.action,
-                DestinationRoutingAction::Upstream(_) | DestinationRoutingAction::UnavailableUpstream
-            );
             match rule.match_state(ip, port, canonical_host.as_deref(), transport, app, geo) {
                 MatchState::Match if skipped_app_rule && action == DestinationEgress::Direct => {
                     return DestinationEgress::Tunneled;
                 }
-                MatchState::Match if uncertain && !requires_server => return DestinationEgress::Tunneled,
+                MatchState::Match if uncertain && !rule.requires_server() => return DestinationEgress::Tunneled,
                 MatchState::Match => return action,
                 MatchState::Inconclusive
                     if ip.is_some()
@@ -129,7 +125,7 @@ impl DestinationRoutingEvaluator {
                 {
                     skipped_app_rule = true;
                 }
-                MatchState::Inconclusive if uncertain && !requires_server => {}
+                MatchState::Inconclusive if uncertain && !rule.requires_server() => {}
                 MatchState::Inconclusive if ip.is_none() || action.fails_closed() => {
                     return DestinationEgress::Block;
                 }
@@ -142,6 +138,10 @@ impl DestinationRoutingEvaluator {
 }
 
 impl CompiledRule {
+    fn requires_server(&self) -> bool {
+        matches!(self.action, DestinationRoutingAction::Upstream(_) | DestinationRoutingAction::UnavailableUpstream)
+    }
+
     fn matches_domains(&self) -> bool {
         !self.domains.is_empty()
     }
