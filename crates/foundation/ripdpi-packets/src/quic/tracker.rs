@@ -11,6 +11,7 @@ use super::initial_packet::{QuicInitialHeader, client_hello_host};
 use crate::util::read_u24;
 
 const MAX_ATTEMPTS: usize = 32;
+const MAX_HELD_DATAGRAMS: usize = 64;
 const MAX_PROCESS_ATTEMPTS: usize = 128;
 const MAX_OTHER_KEYS: usize = 4;
 const MAX_AGE: Duration = Duration::from_secs(5);
@@ -85,6 +86,7 @@ struct Attempt<K> {
     started: Instant,
     largest_pn: u64,
     stream: CryptoStream,
+    held: Vec<Vec<u8>>,
     slot: PendingSlot,
 }
 
@@ -114,6 +116,25 @@ impl<K: Eq> QuicClientHelloTracker<K> {
     }
 
     pub fn observe(&mut self, key: K, datagram: &[u8], now: Instant) -> Option<QuicClientHello> {
+        self.observe_inner(key, datagram, now, false).map(|(hello, _)| hello)
+    }
+
+    pub fn observe_buffered(
+        &mut self,
+        key: K,
+        datagram: &[u8],
+        now: Instant,
+    ) -> Option<(QuicClientHello, Vec<Vec<u8>>)> {
+        self.observe_inner(key, datagram, now, true)
+    }
+
+    fn observe_inner(
+        &mut self,
+        key: K,
+        datagram: &[u8],
+        now: Instant,
+        buffer: bool,
+    ) -> Option<(QuicClientHello, Vec<Vec<u8>>)> {
         self.expire(now);
         let (packet, header) = first_initial(datagram)?;
         let token = token_fingerprint(header.token);
@@ -141,8 +162,16 @@ impl<K: Eq> QuicClientHelloTracker<K> {
             let attempt = &mut self.attempts[index];
             attempt.largest_pn = largest_pn;
             match attempt.stream.merge(&packets) {
-                Some(false) => return None,
-                Some(true) => return self.attempts.remove(index)?.stream.finish(header.version),
+                Some(false) => {
+                    if buffer {
+                        self.hold(index, datagram);
+                    }
+                    return None;
+                }
+                Some(true) => {
+                    let complete = self.attempts.remove(index)?;
+                    return Some((complete.stream.finish(header.version)?, complete.held));
+                }
                 None => {
                     self.attempts.remove(index);
                     return None;
@@ -155,12 +184,12 @@ impl<K: Eq> QuicClientHelloTracker<K> {
         {
             let bytes = &packet.payload[frame.data_offset..frame.data_offset + frame.data_len];
             if read_u24(bytes, 1).is_some_and(|length| length + 4 == bytes.len()) {
-                return QuicClientHello::parse(header.version, bytes);
+                return Some((QuicClientHello::parse(header.version, bytes)?, Vec::new()));
             }
         }
         let mut stream = CryptoStream::default();
         if stream.merge(&packets)? {
-            return stream.finish(header.version);
+            return Some((stream.finish(header.version)?, Vec::new()));
         }
         if stream.count != 0 {
             let slot = if self.attempts.len() == MAX_ATTEMPTS {
@@ -177,10 +206,20 @@ impl<K: Eq> QuicClientHelloTracker<K> {
                 started: now,
                 largest_pn,
                 stream,
+                held: Vec::new(),
                 slot,
             });
+            if buffer {
+                self.hold(self.attempts.len() - 1, datagram);
+            }
         }
         None
+    }
+
+    fn hold(&mut self, index: usize, datagram: &[u8]) {
+        if self.attempts.iter().map(|a| a.held.len()).sum::<usize>() < MAX_HELD_DATAGRAMS {
+            self.attempts[index].held.push(datagram.to_vec());
+        }
     }
 }
 

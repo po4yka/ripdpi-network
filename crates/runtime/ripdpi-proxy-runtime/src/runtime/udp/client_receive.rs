@@ -67,16 +67,27 @@ pub(super) fn receive_and_forward_udp_client_packet(
             ) else {
                 return Ok(true);
             };
-            let hello = packet.observe_host(state, config.quic_hellos, now);
             if let Some(id) = datagram_id {
                 *config.last_feedback_id = id;
             }
             let flow_key = packet.flow_key();
-            if config.policy_memory.holds(state, &packet, &flow_key, flow_state, config.quic_hellos) {
-                return Ok(true);
-            }
+            let buffer = !packet.host_is_authoritative
+                && state.routes.may_need_host()
+                && flow_state.get(&flow_key).is_none_or(|flow| flow.host.is_none());
+            let (hello, held) = match packet.observe_host(state, config.quic_hellos, now, buffer) {
+                Some((hello, held)) => (packet.apply_hello(state, hello), held),
+                None if buffer
+                    && (config.quic_hellos.is_pending(&flow_key)
+                        || (packet.has_long_header()
+                            && config.quic_hellos.is_full()
+                            && !flow_state.contains_key(&flow_key)
+                            && !config.policy_memory.hosts.contains_key(&flow_key))) =>
+                {
+                    return Ok(true);
+                }
+                None => (None, Vec::new()),
+            };
             config.policy_memory.apply(state, &mut packet, &flow_key, now);
-            let held = config.policy_memory.take_held(&flow_key);
             if !ensure_udp_flow_selected(
                 state,
                 protect_path,
@@ -188,40 +199,23 @@ fn decode_udp_client_packet<'a>(
 }
 
 impl UdpClientPacket<'_> {
+    fn has_long_header(&self) -> bool {
+        self.payload.first().is_some_and(|byte| byte & 0xc0 == 0xc0)
+    }
+
     fn observe_host(
         &mut self,
         state: &RuntimeState,
         tracker: &mut QuicClientHelloTracker<UdpFlowKey>,
         now: Instant,
-    ) -> Option<QuicClientHello> {
-        if self.payload.first().is_some_and(|byte| byte & 0xc0 == 0xc0) {
+        buffer: bool,
+    ) -> Option<(QuicClientHello, Vec<Vec<u8>>)> {
+        if self.has_long_header() {
+            if buffer {
+                return tracker.observe_buffered(self.flow_key(), self.payload, now);
+            }
             if state.quic_observation_enabled() || state.routes.may_need_host() {
-                let hello = tracker.observe(self.flow_key(), self.payload, now)?;
-                let mode = state.udp.quic_mode(hello.version);
-                if mode == QuicInitialMode::Disabled
-                    && !self.host_is_authoritative
-                    && let Ok(sni) = std::str::from_utf8(hello.host())
-                    && state
-                        .routes
-                        .destination_egress(self.original_target, Some(sni), RuntimeTransportProtocol::Udp)
-                        .fails_closed()
-                {
-                    self.host = Some(sni.to_owned());
-                }
-                if mode == QuicInitialMode::Disabled && !state.desync.has_socket_lua() {
-                    return None;
-                }
-                if mode != QuicInitialMode::Disabled
-                    && let Ok(sni) = std::str::from_utf8(hello.host())
-                    && !sni.is_empty()
-                {
-                    self.quic_sni = Some(sni.to_owned());
-                    if !self.host_is_authoritative {
-                        self.host.clone_from(&self.quic_sni);
-                        self.cache_host = mode == QuicInitialMode::RouteAndCache;
-                    }
-                }
-                return Some(hello);
+                return tracker.observe(self.flow_key(), self.payload, now).map(|hello| (hello, Vec::new()));
             }
         } else if !self.host_is_authoritative {
             let observed = state.udp.classify_udp_payload(self.payload);
@@ -230,9 +224,36 @@ impl UdpClientPacket<'_> {
         }
         None
     }
+
+    fn apply_hello(&mut self, state: &RuntimeState, hello: QuicClientHello) -> Option<QuicClientHello> {
+        let mode = state.udp.quic_mode(hello.version);
+        if mode == QuicInitialMode::Disabled
+            && !self.host_is_authoritative
+            && let Ok(sni) = std::str::from_utf8(hello.host())
+            && state
+                .routes
+                .destination_egress(self.original_target, Some(sni), RuntimeTransportProtocol::Udp)
+                .fails_closed()
+        {
+            self.host = Some(sni.to_owned());
+        }
+        if mode == QuicInitialMode::Disabled && !state.desync.has_socket_lua() {
+            return None;
+        }
+        if mode != QuicInitialMode::Disabled
+            && let Ok(sni) = std::str::from_utf8(hello.host())
+            && !sni.is_empty()
+        {
+            self.quic_sni = Some(sni.to_owned());
+            if !self.host_is_authoritative {
+                self.host.clone_from(&self.quic_sni);
+                self.cache_host = mode == QuicInitialMode::RouteAndCache;
+            }
+        }
+        Some(hello)
+    }
 }
 
-const MAX_HELD_DATAGRAMS: usize = 64;
 const MAX_REMEMBERED_HOSTS: usize = 1024;
 
 struct RuleHost {
@@ -243,7 +264,6 @@ struct RuleHost {
 
 #[derive(Default)]
 pub(super) struct UdpPolicyMemory {
-    held: Vec<(UdpFlowKey, Vec<u8>)>,
     hosts: HashMap<UdpFlowKey, RuleHost>,
 }
 
@@ -289,35 +309,6 @@ impl UdpPolicyMemory {
             self.hosts.remove(&oldest);
         }
         self.hosts.insert(key.clone(), rule);
-    }
-
-    pub(super) fn holds(
-        &mut self,
-        state: &RuntimeState,
-        packet: &UdpClientPacket<'_>,
-        key: &UdpFlowKey,
-        flows: &HashMap<UdpFlowKey, UdpFlowActivationState>,
-        hellos: &QuicClientHelloTracker<UdpFlowKey>,
-    ) -> bool {
-        if packet.host.is_some()
-            || packet.payload.first().is_none_or(|byte| byte & 0xc0 != 0xc0)
-            || !state.routes.may_need_host()
-            || flows.get(key).is_some_and(|flow| flow.host.is_some())
-        {
-            return false;
-        }
-        if !hellos.is_pending(key) {
-            return hellos.is_full() && !flows.contains_key(key) && !self.hosts.contains_key(key);
-        }
-        self.held.retain(|(held, _)| hellos.is_pending(held));
-        if self.held.len() < MAX_HELD_DATAGRAMS {
-            self.held.push((key.clone(), packet.payload.to_vec()));
-        }
-        true
-    }
-
-    pub(super) fn take_held(&mut self, key: &UdpFlowKey) -> Vec<Vec<u8>> {
-        self.held.extract_if(.., |(held, _)| held == key).map(|(_, payload)| payload).collect()
     }
 }
 

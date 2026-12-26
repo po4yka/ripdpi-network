@@ -100,6 +100,7 @@ fn a_datagram_without_a_host_never_leaves_the_rule_server() {
         ("example.com", QuicInitialMode::Disabled, split.clone(), 0),
         ("other.example", QuicInitialMode::RouteAndCache, split.clone(), split.len()),
         ("example.com", QuicInitialMode::RouteAndCache, resumed, 0),
+        ("example.com", QuicInitialMode::RouteAndCache, vec![split[0], short_header, split[1]], 0),
         ("example.com", QuicInitialMode::RouteAndCache, vec![short_header], 1),
     ];
     for ((rule_host, mode, packets, delivered), named) in cases.iter().flat_map(|case| [(case, false), (case, true)]) {

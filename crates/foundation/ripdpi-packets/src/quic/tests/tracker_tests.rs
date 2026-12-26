@@ -32,6 +32,21 @@ fn observation_recognizes_no_sni_and_reordered_short_tails() {
 }
 
 #[test]
+fn buffered_datagrams_belong_to_one_live_attempt() {
+    let mut tracker = QuicClientHelloTracker::default();
+    let now = Instant::now();
+    assert!(tracker.observe_buffered(1, &V1[..600], now).is_none());
+    assert!(tracker.observe_buffered(1, &V2[..600], now).is_none());
+    let (_, held) = tracker.observe_buffered(1, &V2[600..], now).unwrap();
+    assert_eq!(held, [&V2[..600]]);
+
+    let later = now + Duration::from_secs(5);
+    assert!(tracker.observe_buffered(1, &V1[600..], later).is_none());
+    let (_, held) = tracker.observe_buffered(1, &V1[..600], later).unwrap();
+    assert_eq!(held, [&V1[600..]]);
+}
+
+#[test]
 fn flow_version_cids_and_token_separate_attempts() {
     let now = Instant::now();
     let mut tracker = QuicClientHelloTracker::default();
