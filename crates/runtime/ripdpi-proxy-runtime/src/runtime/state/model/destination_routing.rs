@@ -40,7 +40,7 @@ pub(in crate::runtime) struct DestinationRoutingEvaluator {
 
 #[derive(Clone)]
 struct CompiledRule {
-    action: DestinationEgress,
+    action: DestinationRoutingAction,
     network: DestinationRoutingNetwork,
     domains: Box<[DestinationDomainMatcher]>,
     ip_ranges: Box<[CompiledIpMatcher]>,
@@ -110,12 +110,16 @@ impl DestinationRoutingEvaluator {
         let mut skipped_app_rule = false;
         let mut uncertain = false;
         for rule in &self.rules {
-            let action = rule.action;
+            let action = DestinationEgress::from_config(rule.action);
+            let requires_server = matches!(
+                rule.action,
+                DestinationRoutingAction::Upstream(_) | DestinationRoutingAction::UnavailableUpstream
+            );
             match rule.match_state(ip, port, canonical_host.as_deref(), transport, app, geo) {
                 MatchState::Match if skipped_app_rule && action == DestinationEgress::Direct => {
                     return DestinationEgress::Tunneled;
                 }
-                MatchState::Match if uncertain && !action.is_upstream() => return DestinationEgress::Tunneled,
+                MatchState::Match if uncertain && !requires_server => return DestinationEgress::Tunneled,
                 MatchState::Match => return action,
                 MatchState::Inconclusive
                     if ip.is_some()
@@ -125,7 +129,7 @@ impl DestinationRoutingEvaluator {
                 {
                     skipped_app_rule = true;
                 }
-                MatchState::Inconclusive if uncertain && !action.is_upstream() => {}
+                MatchState::Inconclusive if uncertain && !requires_server => {}
                 MatchState::Inconclusive if ip.is_none() || action.fails_closed() => {
                     return DestinationEgress::Block;
                 }
@@ -145,7 +149,7 @@ impl CompiledRule {
     fn compile(rule: &DestinationRoutingRule) -> Option<Self> {
         let ip_ranges = rule.ip_ranges.iter().map(CompiledIpMatcher::compile).collect::<Option<Vec<_>>>()?;
         Some(Self {
-            action: DestinationEgress::from_config(rule.action),
+            action: rule.action,
             network: rule.network,
             domains: rule.domains.clone().into_boxed_slice(),
             ip_ranges: ip_ranges.into_boxed_slice(),
@@ -226,10 +230,6 @@ impl CompiledIpMatcher {
 }
 
 impl DestinationEgress {
-    fn is_upstream(self) -> bool {
-        matches!(self, Self::Upstream(_))
-    }
-
     pub(in crate::runtime) fn fails_closed(self) -> bool {
         matches!(self, Self::Block | Self::Upstream(_))
     }
@@ -452,12 +452,16 @@ mod tests {
         for (later, expected) in [
             (any(upstream), DestinationEgress::Upstream(server)),
             (geo(upstream), DestinationEgress::Block),
+            (any(DestinationRoutingAction::UnavailableUpstream), DestinationEgress::Block),
+            (geo(DestinationRoutingAction::UnavailableUpstream), DestinationEgress::Block),
             (any(DestinationRoutingAction::Direct), DestinationEgress::Tunneled),
             (any(DestinationRoutingAction::Block), DestinationEgress::Tunneled),
         ] {
             let target = SocketAddr::from((Ipv4Addr::new(203, 0, 113, 7), 443));
             let rules = vec![geo(DestinationRoutingAction::Direct), later];
-            assert_eq!(evaluate(rules, target, None, TransportProtocol::Tcp, None), expected);
+            for transport in [TransportProtocol::Tcp, TransportProtocol::Udp] {
+                assert_eq!(evaluate(rules.clone(), target, None, transport, None), expected);
+            }
         }
     }
 

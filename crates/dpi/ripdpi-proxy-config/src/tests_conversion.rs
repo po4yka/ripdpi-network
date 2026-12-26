@@ -1650,7 +1650,10 @@ fn a_rule_uses_its_server_and_blocks_without_one() {
         "b320fecbd0130fee64feeb34c5591906fa1b4859a8dca39fcb4dc9f0d5664a43"
     );
     let absent = runtime_config_from_ui(ui.clone()).expect("rule without a running server");
-    assert_eq!(absent.destination_routing.rules[0].action, ripdpi_config::DestinationRoutingAction::Block);
+    assert_eq!(
+        absent.destination_routing.rules[0].action,
+        ripdpi_config::DestinationRoutingAction::UnavailableUpstream
+    );
 
     let server = serde_json::json!({"id": 9_007_199_254_740_993_u64, "port": 20443, "username": "u", "password": "p"});
     ui.destination_routing.upstreams = vec![serde_json::from_value(server).expect("server")];
@@ -1659,6 +1662,17 @@ fn a_rule_uses_its_server_and_blocks_without_one() {
     let address = "127.0.0.1:20443".parse().unwrap();
     assert_eq!(config.destination_routing.rules[0].action, ripdpi_config::DestinationRoutingAction::Upstream(address));
     assert_eq!(config.destination_routing.upstreams[0].auth.as_ref().unwrap().username, "u");
+
+    for id in [0, i64::MAX as u64 + 1, u64::MAX, i64::MAX as u64] {
+        let mut server_only = ui.clone();
+        server_only.destination_routing.upstreams[0].id = id;
+        assert_eq!(runtime_config_from_ui(server_only).is_ok(), id == i64::MAX as u64, "server id {id}");
+        let mut rule = ui.destination_routing.rules[0].clone();
+        rule.upstream_id = Some(id);
+        let mut rule_only = minimal_ui();
+        rule_only.destination_routing = destination_policy_with_digest(vec![rule]);
+        assert_eq!(runtime_config_from_ui(rule_only).is_ok(), id == i64::MAX as u64, "rule id {id}");
+    }
 
     let mut duplicate = ui.clone();
     duplicate.destination_routing.upstreams.push(ui.destination_routing.upstreams[0].clone());

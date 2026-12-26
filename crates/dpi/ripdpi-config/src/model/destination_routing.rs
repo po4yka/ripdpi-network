@@ -38,6 +38,7 @@ pub enum DestinationRoutingAction {
     Direct,
     Block,
     Upstream(SocketAddr),
+    UnavailableUpstream,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

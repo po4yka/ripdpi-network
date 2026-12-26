@@ -80,6 +80,9 @@ fn validate_rule(index: usize, rule: &ProxyUiDestinationRoutingRule) -> Result<(
     if rule.upstream_id.is_some() != (rule.action == ProxyUiDestinationRoutingAction::Upstream) {
         return Err(invalid(format!("destinationRouting.rules[{index}] has an inconsistent upstream")));
     }
+    if rule.upstream_id.is_some_and(|id| !is_valid_upstream_id(id)) {
+        return Err(invalid(format!("destinationRouting.rules[{index}] has an invalid upstream")));
+    }
     validate_field_count(index, "domains", rule.domains.len())?;
     validate_field_count(index, "ipRanges", rule.ip_ranges.len())?;
     validate_field_count(index, "destinationPorts", rule.destination_ports.len())?;
@@ -180,9 +183,13 @@ fn is_canonical_geo_token(value: &str) -> bool {
         && value.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
 }
 
+fn is_valid_upstream_id(id: u64) -> bool {
+    id > 0 && i64::try_from(id).is_ok()
+}
+
 fn is_valid_upstream(upstream: &ProxyUiDestinationRoutingUpstream) -> bool {
     let valid = |value: &str| (1..=255).contains(&value.len());
-    upstream.port != 0 && valid(&upstream.username) && valid(&upstream.password.0)
+    is_valid_upstream_id(upstream.id) && upstream.port != 0 && valid(&upstream.username) && valid(&upstream.password.0)
 }
 
 fn is_app_tag(value: &str) -> bool {
@@ -451,7 +458,7 @@ fn convert_rule(
             ProxyUiDestinationRoutingAction::Upstream => upstreams
                 .iter()
                 .find(|upstream| Some(upstream.id) == rule.upstream_id)
-                .map_or(DestinationRoutingAction::Block, |upstream| {
+                .map_or(DestinationRoutingAction::UnavailableUpstream, |upstream| {
                     DestinationRoutingAction::Upstream(upstream_address(upstream))
                 }),
         },
