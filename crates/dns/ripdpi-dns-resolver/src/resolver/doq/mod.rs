@@ -271,6 +271,9 @@ fn build_doq_endpoint_for_endpoint(
     ));
     let mut transport = quinn::TransportConfig::default();
     transport.pad_to_mtu(true);
+    // Android can reject a segmented handshake with EIO. Quinn then drops the first batch.
+    #[cfg(target_os = "android")]
+    transport.enable_segmentation_offload(false);
     transport.max_concurrent_bidi_streams(0u32.into());
     transport.max_concurrent_uni_streams(0u32.into());
     transport.stream_receive_window(DOQ_STREAM_RECEIVE_WINDOW.into());
