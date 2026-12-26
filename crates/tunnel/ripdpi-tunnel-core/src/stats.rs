@@ -50,18 +50,12 @@ pub struct TcpConnectObservation {
     pub succeeded: bool,
 }
 
-/// A SOCKS5 UDP worker failure. No addresses, flow IDs, or raw errors leave the worker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UdpFailure {
-    /// The proxy explicitly rejected UDP ASSOCIATE.
     AssociateRejected,
-    /// The relay address falls outside the excluded SOCKS route.
     RelayMismatch,
-    /// Setup exceeded its deadline.
     SetupTimeout,
-    /// A different error prevented setup, including failure to reach the proxy.
     SetupFailed,
-    /// An active association lost its control connection.
     ControlClosed,
 }
 
@@ -185,7 +179,6 @@ pub struct PacketTap {
 
 #[derive(Default)]
 pub struct TelemetryCallbacks {
-    /// Observer for UDP association failures, including failed reconnects.
     pub udp_failure_observer: Mutex<Option<Arc<dyn Fn(UdpFailure) + Send + Sync>>>,
     /// Optional callback invoked with the latency (ms) on each successful DNS
     /// resolution. Kept in an `Arc<dyn Fn>` so callers can cheaply clone a

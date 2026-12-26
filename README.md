@@ -48,3 +48,12 @@ Use the queue observer to count drops.
 Call `run` with the session state and port after setup. Signal the session
 token to stop. Keep polling until the loop returns and shutdown completes.
 Start the next session with a fresh token, state and port.
+
+## UDP worker diagnostics
+
+Use `Stats.callbacks.set_udp_failure_observer` to receive `UdpFailure` events.
+The callback runs on the worker. Do not block it or perform I/O. It receives
+only a category. The worker distinguishes a rejected UDP ASSOCIATE, a relay
+outside the permitted route, a setup timeout, other setup errors and loss of
+an active control connection. Cancellation and idle expiry do not count.
+The consumer owns the timestamp, counters and session lifetime.

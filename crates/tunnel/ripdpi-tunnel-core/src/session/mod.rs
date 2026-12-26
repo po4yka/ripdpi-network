@@ -14,7 +14,6 @@ use ripdpi_tunnel_config::Config;
 pub use tcp::TcpSession;
 pub use udp::UdpSession;
 
-/// Keep protocol failures distinct from OS errors with the same I/O error kind.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum UdpSetupError {
     #[error("SOCKS5: UDP ASSOCIATE unsupported")]
