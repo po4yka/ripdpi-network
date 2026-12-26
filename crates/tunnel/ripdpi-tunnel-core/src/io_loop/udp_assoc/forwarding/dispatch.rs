@@ -55,7 +55,7 @@ pub(in crate::io_loop) fn forward_udp_payload(
         proxy_addr,
         auth,
         &key,
-        resolved_dst,
+        stats,
         dns_cache,
         closed_sources,
         idle_timeout,

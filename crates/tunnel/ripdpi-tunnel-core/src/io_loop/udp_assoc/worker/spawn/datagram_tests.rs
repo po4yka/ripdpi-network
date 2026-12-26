@@ -1,5 +1,6 @@
 use crate::session::ProxyUpstream;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -58,7 +59,7 @@ async fn association_worker_delivers_the_entire_large_reply_in_mtu_sized_fragmen
         &ProxyUpstream::Tcp(proxy),
         Auth::NoAuth,
         source,
-        target,
+        Arc::default(),
         1,
         Duration::from_secs(10),
         Duration::from_secs(2),
@@ -125,7 +126,7 @@ async fn oversized_outer_frame_does_not_retire_an_existing_destination() {
         &ProxyUpstream::Tcp(proxy),
         Auth::NoAuth,
         source,
-        target,
+        Arc::default(),
         1,
         Duration::from_secs(10),
         Duration::from_secs(2),

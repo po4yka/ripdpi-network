@@ -238,6 +238,10 @@ impl UdpSession {
         self
     }
 
+    pub(crate) fn control_invalidated(&self) -> bool {
+        self.invalidated.is_cancelled()
+    }
+
     fn check_control(&self) -> io::Result<()> {
         if !self.invalidated.is_cancelled()
             && self.control.try_read_probe().is_err_and(|error| error.kind() == io::ErrorKind::WouldBlock)

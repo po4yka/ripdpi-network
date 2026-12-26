@@ -26,7 +26,7 @@ pub(crate) fn check_apple_relay(proxy: IpAddr, relay: IpAddr) -> io::Result<()> 
     if proxy == relay {
         Ok(())
     } else {
-        Err(io::Error::new(io::ErrorKind::PermissionDenied, "UDP relay outside the excluded SOCKS route"))
+        Err(io::Error::new(io::ErrorKind::PermissionDenied, super::UdpSetupError::RelayMismatch))
     }
 }
 

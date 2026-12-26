@@ -78,7 +78,7 @@ pub(super) fn deliver_udp_datagram(
                 proxy_addr,
                 auth,
                 key,
-                destination.resolved_dest,
+                stats,
                 dns_cache,
                 closed_sources,
                 idle_timeout,

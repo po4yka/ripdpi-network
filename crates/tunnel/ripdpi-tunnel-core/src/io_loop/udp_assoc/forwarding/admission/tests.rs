@@ -9,14 +9,13 @@ use tokio_util::sync::CancellationToken;
 
 fn associations(src: SocketAddr) -> UdpAssociations {
     let (events, _events_rx) = tokio::sync::mpsc::channel(1);
-    let destination: SocketAddr = "203.0.113.1:443".parse().unwrap();
     UdpAssociations::from([(
         src,
         spawn_udp_association(
             &ProxyUpstream::Tcp("127.0.0.1:9".parse().unwrap()),
             Auth::NoAuth,
             src,
-            destination,
+            Arc::default(),
             1,
             Duration::from_secs(60),
             Duration::from_secs(5),

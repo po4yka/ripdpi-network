@@ -22,7 +22,9 @@ pub use {
     device::TunDevice,
     io_loop::io_loop_task,
     sessions::{ActiveSessions, SessionEntry},
-    stats::{DnsStatsSnapshot, PacketObserver, Stats, TcpConnectObservation, TunForwardingEvidenceSnapshot},
+    stats::{
+        DnsStatsSnapshot, PacketObserver, Stats, TcpConnectObservation, TunForwardingEvidenceSnapshot, UdpFailure,
+    },
     tunnel_api::run_packet_tunnel,
     uid_policy::{FlowUidSource, UidFlowPolicy, Verdict},
 };

@@ -14,6 +14,18 @@ use ripdpi_tunnel_config::Config;
 pub use tcp::TcpSession;
 pub use udp::UdpSession;
 
+/// Keep protocol failures distinct from OS errors with the same I/O error kind.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum UdpSetupError {
+    #[error("SOCKS5: UDP ASSOCIATE unsupported")]
+    Unsupported,
+    #[error("SOCKS5: UDP ASSOCIATE failed with REP={0:#04x}")]
+    Rejected(u8),
+    #[cfg(any(target_os = "ios", test))]
+    #[error("UDP relay outside the excluded SOCKS route")]
+    RelayMismatch,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum ProxyUpstream {
     Tcp(SocketAddr),

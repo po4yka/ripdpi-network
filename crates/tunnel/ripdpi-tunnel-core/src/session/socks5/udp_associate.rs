@@ -1,3 +1,4 @@
+use crate::session::UdpSetupError;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
@@ -20,7 +21,7 @@ where
 {
     request(stream, control_peer, None)
         .await?
-        .ok_or_else(|| io::Error::new(io::ErrorKind::ConnectionRefused, "SOCKS5: UDP ASSOCIATE unsupported"))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::ConnectionRefused, UdpSetupError::Unsupported))
 }
 
 /// Negotiate the owned local extension. `None` means an explicit REP 7 only.
@@ -73,7 +74,8 @@ async fn request<S>(stream: &mut S, control_peer: IpAddr, source: Option<SocketA
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    let mut req = vec![5, if source.is_some() { ripdpi_socks5_core::udp_feedback::COMMAND } else { 3 }, 0];
+    let feedback = source.is_some();
+    let mut req = vec![5, if feedback { ripdpi_socks5_core::udp_feedback::COMMAND } else { 3 }, 0];
     let source = source.unwrap_or_else(|| SocketAddr::from(([0, 0, 0, 0], 0)));
     match source.ip() {
         IpAddr::V4(ip) => {
@@ -94,10 +96,13 @@ where
     }
     let unsupported = hdr[1] == 7;
     if hdr[1] != 0 && !unsupported {
-        return Err(io::Error::new(
-            io::ErrorKind::ConnectionRefused,
-            format!("SOCKS5: UDP ASSOCIATE failed with REP={:#04x}", hdr[1]),
-        ));
+        if feedback || hdr[1] > 8 {
+            return Err(io::Error::new(
+                io::ErrorKind::ConnectionRefused,
+                format!("SOCKS5: UDP ASSOCIATE failed with REP={:#04x}", hdr[1]),
+            ));
+        }
+        return Err(io::Error::new(io::ErrorKind::ConnectionRefused, UdpSetupError::Rejected(hdr[1])));
     }
 
     // Parse BND.ADDR : BND.PORT

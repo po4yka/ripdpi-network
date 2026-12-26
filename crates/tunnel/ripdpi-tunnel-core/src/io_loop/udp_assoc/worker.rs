@@ -6,6 +6,7 @@ use std::time::Duration;
 use lru::LruCache;
 use tokio_util::sync::CancellationToken;
 
+use crate::Stats;
 use crate::session::udp::UdpMemoryBudget;
 use crate::session::{Auth, ProxyUpstream};
 
@@ -33,7 +34,7 @@ pub(super) fn spawn_udp_association(
     proxy_addr: &ProxyUpstream,
     auth: Auth,
     src: SocketAddr,
-    _dest: SocketAddr,
+    stats: Arc<Stats>,
     association_id: u64,
     idle_timeout: Duration,
     connect_timeout: Duration,
@@ -50,6 +51,7 @@ pub(super) fn spawn_udp_association(
             auth,
             protect_path: protect_path.map(str::to_owned),
             src,
+            stats,
             association_id,
             idle_timeout,
             connect_timeout,

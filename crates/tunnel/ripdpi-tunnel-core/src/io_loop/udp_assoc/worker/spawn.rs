@@ -8,7 +8,8 @@ use tracing::debug;
 
 use super::remote_errors::PendingErrors;
 use crate::session::udp::{UdpMemoryBudget, UdpSessionEvent};
-use crate::session::{Auth, ProxyUpstream, UdpSession};
+use crate::session::{Auth, ProxyUpstream, UdpSession, UdpSetupError};
+use crate::{Stats, UdpFailure};
 
 use super::super::super::reply::build_udp_response_fragments;
 use super::super::association_state::{ActivityClock, OutboundDatagram};
@@ -23,10 +24,21 @@ pub(super) struct UdpWorkerConfig {
     pub(super) auth: Auth,
     pub(super) protect_path: Option<String>,
     pub(super) src: SocketAddr,
+    pub(super) stats: Arc<Stats>,
     pub(super) association_id: u64,
     pub(super) idle_timeout: Duration,
     pub(super) connect_timeout: Duration,
     pub(super) memory_budget: UdpMemoryBudget,
+}
+
+fn setup_failure(error: &std::io::Error) -> UdpFailure {
+    match error.get_ref().and_then(|cause| cause.downcast_ref::<UdpSetupError>()) {
+        Some(UdpSetupError::Unsupported | UdpSetupError::Rejected(_)) => UdpFailure::AssociateRejected,
+        #[cfg(any(target_os = "ios", test))]
+        Some(UdpSetupError::RelayMismatch) => UdpFailure::RelayMismatch,
+        None if error.kind() == std::io::ErrorKind::TimedOut => UdpFailure::SetupTimeout,
+        None => UdpFailure::SetupFailed,
+    }
 }
 
 /// Runs the SOCKS5 UDP ASSOCIATE setup, bounded by `connect_timeout` and `cancel`. Returns
@@ -36,16 +48,15 @@ pub(super) struct UdpWorkerConfig {
 ///
 /// cancel-safe: setup owns its pending sockets. Cancellation or timeout drops
 /// the future and closes any partial control connection and relay socket.
-async fn connect_session(
-    proxy_addr: &ProxyUpstream,
-    auth: &Auth,
-    protect_path: Option<&str>,
-    memory_budget: &UdpMemoryBudget,
-    connect_timeout: Duration,
-    cancel: &CancellationToken,
-) -> std::io::Result<Option<UdpSession>> {
-    let setup = UdpSession::connect_with_memory_budget(proxy_addr, auth.clone(), protect_path, memory_budget.clone());
-    tokio::select! {
+async fn connect_session(config: &UdpWorkerConfig, cancel: &CancellationToken) -> std::io::Result<Option<UdpSession>> {
+    let connect_timeout = config.connect_timeout;
+    let setup = UdpSession::connect_with_memory_budget(
+        &config.proxy_addr,
+        config.auth.clone(),
+        config.protect_path.as_deref(),
+        config.memory_budget.clone(),
+    );
+    let result = tokio::select! {
         biased;
         _ = cancel.cancelled() => Ok(None),
         result = tokio::time::timeout(connect_timeout, setup) => match result {
@@ -55,7 +66,13 @@ async fn connect_session(
                 format!("SOCKS5 UDP ASSOCIATE setup timed out after {connect_timeout:?}"),
             )),
         },
+    };
+    if let Err(error) = &result
+        && !cancel.is_cancelled()
+    {
+        config.stats.callbacks.emit_udp_failure(setup_failure(error));
     }
+    result
 }
 
 /// Sends `event` to the io loop unless `cancel` fires first, so a worker never waits on a full
@@ -81,29 +98,16 @@ pub(super) fn spawn_udp_worker(
     udp_tx: tokio::sync::mpsc::Sender<UdpEvent>,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        let UdpWorkerConfig {
-            proxy_addr,
-            auth,
-            protect_path,
-            src,
-            association_id,
-            idle_timeout,
-            connect_timeout,
-            memory_budget,
-        } = config;
+        let UdpWorkerConfig { src, association_id, idle_timeout, ref memory_budget, .. } = config;
+        let report_control_failure = |session: &UdpSession| {
+            if session.control_invalidated() && !cancel.is_cancelled() && !last_activity.is_idle(idle_timeout) {
+                config.stats.callbacks.emit_udp_failure(UdpFailure::ControlClosed);
+            }
+        };
         // Setup runs in this worker, so it never stalls the single TUN/smoltcp owner task. A proxy
         // that accepts but never answers is bounded by the connect timeout, and eviction or shutdown
         // stops it through `cancel`.
-        let mut session = match connect_session(
-            &proxy_addr,
-            &auth,
-            protect_path.as_deref(),
-            &memory_budget,
-            connect_timeout,
-            &cancel,
-        )
-        .await
-        {
+        let mut session = match connect_session(&config, &cancel).await {
             Ok(Some(session)) => session.with_recv_timeout(idle_timeout),
             Ok(None) => {
                 send_event(&udp_tx, &cancel, UdpEvent::Closed { src, association_id }).await;
@@ -171,6 +175,7 @@ pub(super) fn spawn_udp_worker(
                         result = session.send_tagged(&outbound.destination.target, &outbound.payload, id) => result,
                     };
                     if let Err(err) = sent {
+                        report_control_failure(&session);
                         if ripdpi_socket_errors::OsError::of(&err)
                             == Some(ripdpi_socket_errors::OsError::MessageTooLong)
                         {
@@ -179,16 +184,7 @@ pub(super) fn spawn_udp_worker(
                         debug!(association_id, io_error_kind = ?err.kind(), os_error_code = err.raw_os_error(), "UDP association send failed");
                         pending_errors.clear();
                         // One reconnect, with the same bounds as the first setup.
-                        session = match connect_session(
-                            &proxy_addr,
-                            &auth,
-                            protect_path.as_deref(),
-                            &memory_budget,
-                            connect_timeout,
-                            &cancel,
-                        )
-                        .await
-                        {
+                        session = match connect_session(&config, &cancel).await {
                             Ok(Some(retry)) => retry.with_recv_timeout(idle_timeout),
                             Ok(None) => break,
                             Err(retry_err) => {
@@ -207,6 +203,7 @@ pub(super) fn spawn_udp_worker(
                             result = session.send_tagged(&outbound.destination.target, &outbound.payload, id) => result,
                         };
                         if let Err(retry_err) = retried {
+                            report_control_failure(&session);
                             if ripdpi_socket_errors::OsError::of(&retry_err)
                                 == Some(ripdpi_socket_errors::OsError::MessageTooLong)
                             {
@@ -267,6 +264,7 @@ pub(super) fn spawn_udp_worker(
                         }
                     }
                     Err(err) => {
+                        report_control_failure(&session);
                         debug!(association_id, io_error_kind = ?err.kind(), os_error_code = err.raw_os_error(), "UDP association failed");
                         break;
                     }
@@ -275,6 +273,20 @@ pub(super) fn spawn_udp_worker(
         }
         send_event(&udp_tx, &cancel, UdpEvent::Closed { src, association_id }).await;
     })
+}
+
+#[test]
+fn udp_setup_failure_distinguishes_apple_relay_mismatch_from_socket_errors() {
+    use std::io::{Error, ErrorKind};
+    use std::net::Ipv4Addr;
+
+    let proxy = Ipv4Addr::new(192, 0, 2, 1).into();
+    let relay = Ipv4Addr::new(192, 0, 2, 2).into();
+    let mismatch = crate::session::protect::check_apple_relay(proxy, relay).unwrap_err();
+    assert_eq!(setup_failure(&mismatch), UdpFailure::RelayMismatch);
+    for kind in [ErrorKind::PermissionDenied, ErrorKind::ConnectionRefused] {
+        assert_eq!(setup_failure(&Error::from(kind)), UdpFailure::SetupFailed);
+    }
 }
 
 #[cfg(test)]

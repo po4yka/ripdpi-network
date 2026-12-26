@@ -144,7 +144,7 @@ fn ready_udp_reply_progresses_while_the_outbound_queue_remains_ready() {
             &ProxyUpstream::Tcp(proxy),
             Auth::NoAuth,
             source,
-            target,
+            Arc::default(),
             1,
             Duration::from_secs(30),
             DEADLINE,

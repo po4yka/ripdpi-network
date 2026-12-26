@@ -1,9 +1,11 @@
 use crate::io_loop::udp_assoc::UdpAssociations;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
+use crate::Stats;
 use crate::dns::DnsCache;
 use crate::session::udp::UdpMemoryBudget;
 use crate::session::{Auth, ProxyUpstream};
@@ -20,7 +22,7 @@ pub(super) fn ensure_udp_association(
     proxy_addr: &ProxyUpstream,
     auth: &Auth,
     key: &UdpAssociationKey,
-    resolved_dst: SocketAddr,
+    stats: &Arc<Stats>,
     dns_cache: &mut Option<DnsCache>,
     closed_sources: &mut Vec<SocketAddr>,
     idle_timeout: Duration,
@@ -41,7 +43,7 @@ pub(super) fn ensure_udp_association(
         proxy_addr,
         auth.with_app_scope(proxy_addr, key.app_scope.as_deref()),
         src,
-        resolved_dst,
+        stats,
         idle_timeout,
         connect_timeout,
         protect_path,

@@ -1,8 +1,10 @@
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
+use crate::Stats;
 use crate::session::udp::UdpMemoryBudget;
 use crate::session::{Auth, ProxyUpstream};
 
@@ -17,7 +19,7 @@ pub(super) fn alloc_association(
     proxy_addr: &ProxyUpstream,
     auth: Auth,
     src: SocketAddr,
-    dest: SocketAddr,
+    stats: &Arc<Stats>,
     idle_timeout: Duration,
     connect_timeout: Duration,
     protect_path: Option<&str>,
@@ -31,7 +33,7 @@ pub(super) fn alloc_association(
         proxy_addr,
         auth,
         src,
-        dest,
+        Arc::clone(stats),
         id,
         idle_timeout,
         connect_timeout,

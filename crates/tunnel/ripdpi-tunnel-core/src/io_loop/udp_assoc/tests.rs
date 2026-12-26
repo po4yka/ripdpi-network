@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 use crate::dns::DnsCache;
 use crate::session::Auth;
 use crate::session::udp::UdpMemoryBudget;
-use crate::{Stats, TunDevice};
+use crate::{Stats, TunDevice, UdpFailure};
 
 use super::association_state::{ActivityClock, OutboundDatagram, UdpAssociation, UdpDestination};
 use super::event_handling::{UdpEvent, handle_udp_event};
@@ -145,7 +145,7 @@ async fn association_worker_sends_datagram_queued_during_setup() {
         &ProxyUpstream::Tcp(proxy_addr),
         Auth::NoAuth,
         src,
-        dest,
+        Arc::default(),
         9,
         Duration::from_secs(1),
         Duration::from_secs(5),
@@ -189,8 +189,18 @@ async fn spawn_silent_proxy() -> SocketAddr {
     proxy_addr
 }
 
+fn observed_stats() -> (Arc<Stats>, std::sync::mpsc::Receiver<UdpFailure>) {
+    let stats = Arc::new(Stats::new());
+    let (tx, rx) = std::sync::mpsc::channel();
+    stats.callbacks.set_udp_failure_observer(Arc::new(move |failure| {
+        tx.send(failure).expect("failure receiver");
+    }));
+    (stats, rx)
+}
+
 fn silent_proxy_association(
     proxy_addr: SocketAddr,
+    stats: Arc<Stats>,
     connect_timeout: Duration,
 ) -> (UdpAssociation, tokio::sync::mpsc::Receiver<UdpEvent>) {
     let (udp_tx, udp_rx) = tokio::sync::mpsc::channel(4);
@@ -198,7 +208,7 @@ fn silent_proxy_association(
         &ProxyUpstream::Tcp(proxy_addr),
         Auth::NoAuth,
         "10.0.0.2:53010".parse().expect("source address"),
-        "203.0.113.20:443".parse().expect("destination address"),
+        stats,
         11,
         Duration::from_secs(60),
         connect_timeout,
@@ -212,18 +222,22 @@ fn silent_proxy_association(
 
 #[tokio::test]
 async fn association_setup_against_a_silent_proxy_times_out_and_closes() {
-    let (association, mut udp_rx) = silent_proxy_association(spawn_silent_proxy().await, Duration::from_millis(100));
+    let (stats, failures) = observed_stats();
+    let (association, mut udp_rx) =
+        silent_proxy_association(spawn_silent_proxy().await, stats, Duration::from_millis(100));
 
     let event = tokio::time::timeout(Duration::from_secs(2), udp_rx.recv())
         .await
         .expect("setup must give up after the connect timeout");
     assert!(matches!(event, Some(UdpEvent::Closed { association_id: 11, .. })));
     tokio::time::timeout(Duration::from_secs(1), association.worker).await.expect("worker ends").expect("no panic");
+    assert_eq!(failures.try_iter().collect::<Vec<_>>(), [UdpFailure::SetupTimeout]);
 }
 
 #[tokio::test]
 async fn cancelling_an_association_stops_its_setup() {
-    let (association, _udp_rx) = silent_proxy_association(spawn_silent_proxy().await, Duration::from_secs(60));
+    let (stats, failures) = observed_stats();
+    let (association, _udp_rx) = silent_proxy_association(spawn_silent_proxy().await, stats, Duration::from_secs(60));
     tokio::time::sleep(Duration::from_millis(50)).await;
 
     association.cancel.cancel();
@@ -232,6 +246,7 @@ async fn cancelling_an_association_stops_its_setup() {
         .await
         .expect("a cancelled setup must not outlive its association")
         .expect("no panic");
+    assert!(failures.try_recv().is_err(), "cancellation is not a setup failure");
 }
 
 #[tokio::test]
@@ -247,7 +262,7 @@ async fn cancelled_worker_does_not_wait_on_a_full_event_channel() {
         &ProxyUpstream::Tcp(proxy_addr),
         Auth::NoAuth,
         src,
-        dest,
+        Arc::default(),
         12,
         Duration::from_secs(60),
         Duration::from_secs(5),
@@ -286,7 +301,7 @@ async fn mapdns_udp_response_uses_synthetic_source_tuple() {
         &ProxyUpstream::Tcp(proxy_addr),
         Auth::NoAuth,
         src,
-        resolved,
+        Arc::default(),
         10,
         Duration::from_secs(1),
         Duration::from_secs(5),
@@ -335,7 +350,7 @@ async fn handle_udp_event_queues_matching_association_packet() {
         &ProxyUpstream::Tcp(proxy_addr),
         Auth::NoAuth,
         src,
-        "203.0.113.20:443".parse().expect("valid test addr"),
+        Arc::default(),
         7,
         Duration::from_secs(1),
         Duration::from_secs(5),
@@ -382,7 +397,7 @@ async fn handle_udp_event_ignores_stale_association_id() {
         &ProxyUpstream::Tcp(proxy_addr),
         Auth::NoAuth,
         src,
-        "203.0.113.20:443".parse().expect("valid test addr"),
+        Arc::default(),
         10,
         Duration::from_secs(1),
         Duration::from_secs(5),
@@ -428,7 +443,7 @@ async fn handle_udp_event_removes_closed_association() {
         &ProxyUpstream::Tcp(proxy_addr),
         Auth::NoAuth,
         src,
-        "203.0.113.20:443".parse().expect("valid test addr"),
+        Arc::default(),
         20,
         Duration::from_secs(1),
         Duration::from_secs(5),
@@ -470,7 +485,7 @@ async fn handle_udp_event_ignores_stale_close() {
         &ProxyUpstream::Tcp(proxy_addr),
         Auth::NoAuth,
         src,
-        "203.0.113.20:443".parse().expect("valid test addr"),
+        Arc::default(),
         30,
         Duration::from_secs(1),
         Duration::from_secs(5),
@@ -856,7 +871,7 @@ async fn shutdown_cancels_all_associations() {
         &ProxyUpstream::Tcp(proxy_addr),
         Auth::NoAuth,
         src1,
-        "203.0.113.21:443".parse().expect("valid test addr"),
+        Arc::default(),
         1,
         Duration::from_secs(1),
         Duration::from_secs(5),
@@ -871,7 +886,7 @@ async fn shutdown_cancels_all_associations() {
         &ProxyUpstream::Tcp(proxy_addr2),
         Auth::NoAuth,
         src2,
-        "203.0.113.22:443".parse().expect("valid test addr"),
+        Arc::default(),
         2,
         Duration::from_secs(1),
         Duration::from_secs(5),

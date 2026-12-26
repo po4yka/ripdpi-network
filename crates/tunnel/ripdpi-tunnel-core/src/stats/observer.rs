@@ -1,9 +1,24 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use super::{PacketObserver, PacketTap, TcpConnectObservation, TelemetryCallbacks};
+use super::{PacketObserver, PacketTap, TcpConnectObservation, TelemetryCallbacks, UdpFailure};
 
 impl TelemetryCallbacks {
+    /// The worker calls this observer synchronously. It must not block or perform I/O.
+    pub fn set_udp_failure_observer(&self, observer: Arc<dyn Fn(UdpFailure) + Send + Sync>) {
+        if let Ok(mut guard) = self.udp_failure_observer.lock() {
+            *guard = Some(observer);
+        }
+    }
+
+    pub(crate) fn emit_udp_failure(&self, failure: UdpFailure) {
+        // Release the lock before the observer can replace itself.
+        let observer = self.udp_failure_observer.lock().ok().and_then(|guard| guard.as_ref().map(Arc::clone));
+        if let Some(observer) = observer {
+            observer(failure);
+        }
+    }
+
     pub fn set_dns_latency_observer(&self, observer: Arc<dyn Fn(u64) + Send + Sync>) {
         if let Ok(mut guard) = self.dns_latency_observer.lock() {
             *guard = Some(observer);
