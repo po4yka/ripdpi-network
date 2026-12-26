@@ -1,5 +1,6 @@
 use super::*;
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
+use std::net::{Ipv4Addr, TcpListener, UdpSocket};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -7,7 +8,7 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use ripdpi_diagnostics_contracts::util::with_scan_io_deadline;
 
-use super::https_fixture::with_trusted_https_endpoint;
+use super::https_fixture::with_trusted_https_listener;
 use crate::connectivity::adapters::transport::direct_transport;
 use crate::test_fixtures::read_until_marker;
 use crate::types::DownloadVerification;
@@ -106,11 +107,35 @@ fn value<'a>(result: &'a ProbeResult, key: &str) -> &'a str {
     result.details.iter().find(|detail| detail.key == key).unwrap().value.as_str()
 }
 
+fn bind_pair(mut listener: TcpListener) -> io::Result<(TcpListener, UdpSocket)> {
+    let mut retries = 7;
+    loop {
+        match UdpSocket::bind(listener.local_addr()?) {
+            Ok(socket) => return Ok((listener, socket)),
+            Err(error) if error.kind() == io::ErrorKind::AddrInUse && retries > 0 => {
+                retries -= 1;
+                listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[test]
+fn occupied_udp_port_moves_both_listeners_to_the_same_free_port() {
+    let (first, occupied) = bind_pair(TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap()).unwrap();
+    let (listener, socket) = bind_pair(first).unwrap();
+    assert_ne!(listener.local_addr().unwrap(), occupied.local_addr().unwrap());
+    assert_eq!(listener.local_addr().unwrap(), socket.local_addr().unwrap());
+}
+
 fn run_pair(reply: QuicReply, tcp_reply: TcpReply) -> ProbeResult {
+    let (listener, socket) = bind_pair(TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap()).unwrap();
     let (ready, waiting) = mpsc::sync_channel(1);
     let (stop, stopped) = tokio::sync::oneshot::channel();
     let mut result = None;
-    with_trusted_https_endpoint(
+    with_trusted_https_listener(
+        listener,
         "control.invalid",
         move |peer| {
             let address = peer.address();
@@ -121,15 +146,20 @@ fn run_pair(reply: QuicReply, tcp_reply: TcpReply) -> ProbeResult {
                     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
                     runtime.block_on(async {
                         if matches!(reply, QuicReply::NoResponse) {
-                            let _socket = std::net::UdpSocket::bind(address).unwrap();
+                            let _socket = socket;
                             ready.send(()).unwrap();
                             let _ = stopped.await;
                             return;
                         }
                         let crypto = quinn::crypto::rustls::QuicServerConfig::try_from(tls_config).unwrap();
-                        let endpoint =
-                            quinn::Endpoint::server(quinn::ServerConfig::with_crypto(Arc::new(crypto)), address)
-                                .unwrap();
+                        socket.set_nonblocking(true).unwrap();
+                        let endpoint = quinn::Endpoint::new(
+                            quinn::EndpointConfig::default(),
+                            Some(quinn::ServerConfig::with_crypto(Arc::new(crypto))),
+                            socket,
+                            Arc::new(quinn::TokioRuntime),
+                        )
+                        .unwrap();
                         ready.send(()).unwrap();
                         tokio::select! {
                             _ = stopped => (),

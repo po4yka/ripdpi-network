@@ -21,7 +21,15 @@ pub(super) fn with_trusted_https_endpoint(
     serve: impl FnOnce(HttpsPeer) + Send,
     probe: impl FnOnce(u16, &Arc<dyn ServerCertVerifier>),
 ) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    with_trusted_https_listener(TcpListener::bind("127.0.0.1:0").unwrap(), name, serve, probe);
+}
+
+pub(super) fn with_trusted_https_listener(
+    listener: TcpListener,
+    name: &str,
+    serve: impl FnOnce(HttpsPeer) + Send,
+    probe: impl FnOnce(u16, &Arc<dyn ServerCertVerifier>),
+) {
     listener.set_nonblocking(true).unwrap();
     let port = listener.local_addr().unwrap().port();
     let (cert, key) = make_cert(&[name.into()]);
