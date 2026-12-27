@@ -15,7 +15,10 @@ pub(super) fn note_udp_first_response_success(
     }
 
     let payload = entry.pending_payload();
-    state.control.direct_path().note_quic_success(entry.host.as_deref(), &entry.target_candidates);
+    // Progress on an ordinary UDP exchange proves nothing about QUIC.
+    if entry.session.has_sent_initial() {
+        state.control.direct_path().note_quic_success(entry.host.as_deref(), &entry.target_candidates);
+    }
     state.control.adaptive().note_udp_success(
         entry.current_target,
         entry.route.group_index,
@@ -181,6 +184,7 @@ mod tests {
     /// being swallowed by a `let _ =` discard).
     #[derive(Default)]
     struct RecordingLearnerSink {
+        sent: std::sync::atomic::AtomicU64,
         signals: std::sync::Mutex<Vec<&'static str>>,
         blocked_host_count: std::sync::Mutex<Option<usize>>,
     }
@@ -200,6 +204,9 @@ mod tests {
         ) {
         }
         fn on_listener_stopped(&self) {}
+        fn on_application_traffic(&self, sent: u64, _received: u64) {
+            self.sent.fetch_add(sent, std::sync::atomic::Ordering::Relaxed);
+        }
         fn on_client_accepted(&self) {}
         fn on_client_finished(&self) {}
         fn on_client_error(&self, _error: &io::Error) {}
@@ -249,6 +256,82 @@ mod tests {
         ) {
             self.signals.lock().expect("learner signals lock").push(event);
         }
+    }
+
+    #[test]
+    fn failed_held_write_does_not_count_bytes_or_forward_the_suffix() {
+        use crate::runtime::udp::client_receive::{UdpClientReceiveConfig, forward_datagram};
+        use crate::runtime::udp::flow::UdpClientPacket;
+        use crate::runtime::udp::setup::Datagram;
+        use std::collections::HashMap;
+        let sink = std::sync::Arc::new(RecordingLearnerSink::default());
+        let state = RuntimeState::test_with_telemetry(RuntimeConfig::default(), Some(sink.clone()));
+        let relay = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let receiver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        receiver.set_nonblocking(true).unwrap();
+        let packet = UdpClientPacket {
+            sender: relay.local_addr().unwrap(),
+            original_target: receiver.local_addr().unwrap(),
+            payload: b"suffix",
+            host: None,
+            cache_host: false,
+            host_is_authoritative: false,
+            preserve_host_in_response: false,
+            quic_sni: None,
+        };
+        let mut flows = HashMap::new();
+        let mut config = UdpClientReceiveConfig {
+            running: crate::sync::Arc::new(crate::sync::AtomicBool::new(true)),
+            pending: &mut Default::default(),
+            control_peer_ip: Ipv4Addr::LOCALHOST.into(),
+            requested_udp_source: packet.sender,
+            flow_limit: 1,
+            feedback_nonce: None,
+            feedback_budget: crate::runtime::udp::remote_feedback::new_budget(),
+            quic_hellos: &mut Default::default(),
+            policy_memory: &mut Default::default(),
+            last_feedback_id: &mut 0,
+        };
+        // The first datagram fits. The next exceeds the IP maximum and cannot be sent.
+        let held = vec![b"prefix".to_vec(), vec![1; 65536]];
+        forward_datagram(
+            &relay,
+            &mut config,
+            &mut flows,
+            &state,
+            None,
+            None,
+            Datagram { packet, held, hello: None, id: None },
+            false,
+        )
+        .unwrap();
+        assert!(flows.is_empty());
+        assert_eq!(sink.sent.load(std::sync::atomic::Ordering::Relaxed), 6);
+        let mut received = [0; 64];
+        let n = receiver.recv(&mut received).unwrap();
+        assert_eq!(&received[..n], b"prefix");
+        assert_eq!(receiver.recv(&mut received).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+    }
+
+    #[test]
+    fn generic_udp_success_preserves_negative_quic_history() {
+        let sink = std::sync::Arc::new(RecordingLearnerSink::default());
+        let state = RuntimeState::test_with_telemetry(RuntimeConfig::default(), Some(sink.clone()));
+        let mut entry = flow_entry(true);
+        state.control.direct_path().note_udp_failure(entry.host.as_deref(), &entry.target_candidates);
+        entry.session.observe_committed_datagram(b"generic UDP", true);
+        assert!(entry.session.response_matches_outbound(b"ordinary reply"));
+        note_udp_first_response_success(&state, &mut entry).unwrap();
+        assert!(!entry.awaiting_response);
+        assert!(!sink.events().contains(&"QUIC_SUCCESS"));
+        state.control.direct_path().note_tcp_success(entry.host.as_deref(), &entry.target_candidates, None);
+        assert!(sink.events().contains(&"QUIC_BLOCKED_TCP_OK"));
+
+        let mut quic = flow_entry(true);
+        quic.session.observe_committed_datagram(ripdpi_packets::test_support::quic::RFC9001_CLIENT_INITIAL, true);
+        assert!(quic.session.response_matches_outbound(ripdpi_packets::test_support::quic::RFC9001_SERVER_INITIAL));
+        note_udp_first_response_success(&state, &mut quic).unwrap();
+        assert!(sink.events().contains(&"QUIC_SUCCESS"));
     }
 
     /// Regression: a UDP-path failure must drive the learner's QUIC-blocked

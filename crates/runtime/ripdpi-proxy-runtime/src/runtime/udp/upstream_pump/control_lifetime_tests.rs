@@ -90,10 +90,12 @@ fn closed_control_retirement_and_expiry_do_not_replay_cached_payload_to_a_fallba
                 None,
                 Instant::now() + crate::runtime::state::UDP_FLOW_IDLE_TIMEOUT,
                 &mut Vec::new(),
+                &mut Default::default(),
             )
             .expect("expire closed control");
         } else {
-            retire_failed_udp_flow(&state, &mut flows, &key, None, Instant::now()).expect("retire closed control");
+            retire_failed_udp_flow(&state, &mut flows, &key, None, Instant::now(), &mut Default::default())
+                .expect("retire closed control");
         }
         let retained = !flows.is_empty();
         let mut buffer = [0; 128];

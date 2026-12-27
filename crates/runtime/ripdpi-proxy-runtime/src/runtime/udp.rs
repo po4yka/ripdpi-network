@@ -4,6 +4,7 @@ mod flow;
 mod flow_selection;
 mod remote_feedback;
 mod session;
+mod setup;
 mod sockets;
 mod upstream_pump;
 mod upstream_send;
@@ -91,7 +92,14 @@ pub(super) fn udp_associate_loop(
         let now = Instant::now();
         quic_hellos.expire(now);
         if expiry_schedule.is_due(now) {
-            expire_udp_flows(&state, &mut flow_state, protect_path.as_deref(), now, &mut expired_flow_keys)?;
+            expire_udp_flows(
+                &state,
+                &mut flow_state,
+                protect_path.as_deref(),
+                now,
+                &mut expired_flow_keys,
+                &mut upstream_poll_scratch.pending,
+            )?;
             expiry_schedule.refresh(flow_state.values().map(|entry| entry.last_used));
         }
         let mut made_progress = receive_and_forward_udp_client_packet(
@@ -100,6 +108,7 @@ pub(super) fn udp_associate_loop(
             &mut udp_client_addr,
             UdpClientReceiveConfig {
                 running: running.clone(),
+                pending: &mut upstream_poll_scratch.pending,
                 control_peer_ip,
                 requested_udp_source,
                 flow_limit,

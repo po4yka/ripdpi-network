@@ -258,14 +258,28 @@ fn assert_neutral_expiry_and_fallback(request: &[u8], response: &[u8]) {
             request
         };
         if hard_error {
-            super::super::flow_selection::retire_failed_udp_flow(&state, &mut flows, &key, None, Instant::now())
-                .unwrap();
+            super::super::flow_selection::retire_failed_udp_flow(
+                &state,
+                &mut flows,
+                &key,
+                None,
+                Instant::now(),
+                &mut Default::default(),
+            )
+            .unwrap();
             let n = fallback.recv(&mut buffer).unwrap();
             assert_eq!(&buffer[..n], expected_request, "retry Initial instead of the latest follow-up");
             assert!(!flows.get(&key).unwrap().session.has_unverifiable_client_offer());
         } else {
-            super::super::flow_selection::expire_udp_flows(&state, &mut flows, None, Instant::now(), &mut Vec::new())
-                .unwrap();
+            super::super::flow_selection::expire_udp_flows(
+                &state,
+                &mut flows,
+                None,
+                Instant::now(),
+                &mut Vec::new(),
+                &mut Default::default(),
+            )
+            .unwrap();
             if new_connection {
                 let n = fallback.recv(&mut buffer).unwrap();
                 assert_eq!(&buffer[..n], expected_request);
@@ -325,7 +339,15 @@ fn dpi24_decoy_vn_does_not_suppress_expiry_after_follow_up() {
         assert!(Instant::now() < receive_deadline, "loopback response did not become readable");
         std::thread::yield_now();
     }
-    super::super::flow_selection::expire_udp_flows(&state, &mut flows, None, Instant::now(), &mut Vec::new()).unwrap();
+    super::super::flow_selection::expire_udp_flows(
+        &state,
+        &mut flows,
+        None,
+        Instant::now(),
+        &mut Vec::new(),
+        &mut Default::default(),
+    )
+    .unwrap();
     let n = fallback.recv(&mut buffer).unwrap();
     assert_eq!(&buffer[..n], request);
     assert!(flows.get(&key).unwrap().awaiting_response);
@@ -399,7 +421,15 @@ fn dpi24_failed_initial_write_falls_back_with_attempted_initial() {
         authoritative_host: None,
     };
     let mut flows = HashMap::from([(key.clone(), entry)]);
-    super::super::flow_selection::retire_failed_udp_flow(&state, &mut flows, &key, None, Instant::now()).unwrap();
+    super::super::flow_selection::retire_failed_udp_flow(
+        &state,
+        &mut flows,
+        &key,
+        None,
+        Instant::now(),
+        &mut Default::default(),
+    )
+    .unwrap();
     let mut actual = [0; 2048];
     let n = fallback.recv(&mut actual).unwrap();
     assert_eq!(&actual[..n], next);

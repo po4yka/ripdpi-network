@@ -9,7 +9,7 @@ const HALF_CLOSE_LINGER: Duration = Duration::from_secs(60);
 
 const STALLED_RELAY_DEADLINE: Duration = Duration::from_secs(120);
 
-const IDLE_RELAY_DEADLINE: Duration = Duration::from_secs(600);
+pub(super) const IDLE_RELAY_DEADLINE: Duration = Duration::from_secs(600);
 
 /// Tracks the idle time of one relay direction after the other direction reached EOF.
 #[derive(Default)]

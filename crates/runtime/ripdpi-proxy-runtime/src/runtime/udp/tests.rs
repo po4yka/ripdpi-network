@@ -1,3 +1,4 @@
+mod association_setup;
 mod evolution;
 mod quic_reassembly;
 mod quic_response;
@@ -1025,6 +1026,7 @@ fn one_flow_send_error_retires_only_that_flow() {
         &mut client_buffer,
         &mut pinned,
         super::client_receive::UdpClientReceiveConfig {
+            pending: &mut Default::default(),
             running: crate::sync::Arc::new(crate::sync::AtomicBool::new(true)),
             control_peer_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
             requested_udp_source: SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)),
@@ -1085,6 +1087,7 @@ fn flow_send_error_moves_to_the_next_target_candidate() {
         &mut client_buffer,
         &mut pinned,
         super::client_receive::UdpClientReceiveConfig {
+            pending: &mut Default::default(),
             running: crate::sync::Arc::new(crate::sync::AtomicBool::new(true)),
             control_peer_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
             requested_udp_source: SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)),

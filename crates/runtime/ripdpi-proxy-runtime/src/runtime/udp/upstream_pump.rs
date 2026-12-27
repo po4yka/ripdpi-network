@@ -35,6 +35,7 @@ pub(super) struct UdpUpstreamPollScratch {
     #[cfg(unix)]
     pollfds: Vec<PollFd>,
     ready_keys: Vec<UdpFlowKey>,
+    pub(super) pending: super::setup::PendingSetups,
 }
 
 pub(super) fn pump_udp_upstream_responses(
@@ -134,7 +135,14 @@ pub(super) fn pump_udp_upstream_responses(
             Err(err) => {
                 // ENETUNREACH, EHOSTUNREACH and similar errors end this flow, not the association.
                 tracing::debug!(io_error_kind = ?err.kind(), os_error_code = err.raw_os_error(), "UDP flow receive failed");
-                retire_failed_udp_flow(state, flow_state, &key, protect_path, Instant::now())?;
+                retire_failed_udp_flow(
+                    state,
+                    flow_state,
+                    &key,
+                    protect_path,
+                    Instant::now(),
+                    &mut poll_scratch.pending,
+                )?;
             }
         }
     }

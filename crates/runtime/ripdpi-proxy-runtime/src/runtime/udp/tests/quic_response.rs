@@ -157,8 +157,15 @@ fn quic_retry_is_forwarded_and_only_initial_progress_trains_the_route() {
         assert_eq!(chosen_group(), 0, "Retry alone must not pin a route");
         if let Some(fallback) = &fallback {
             let now = entry.last_used + crate::runtime::state::UDP_FLOW_IDLE_TIMEOUT;
-            crate::runtime::udp::flow_selection::expire_udp_flows(&state, &mut flows, None, now, &mut Vec::new())
-                .expect("Retry-only expiry is neutral");
+            crate::runtime::udp::flow_selection::expire_udp_flows(
+                &state,
+                &mut flows,
+                None,
+                now,
+                &mut Vec::new(),
+                &mut Default::default(),
+            )
+            .expect("Retry-only expiry is neutral");
             assert!(flows.is_empty());
             assert_eq!(chosen_group(), 0, "no route success after Retry-only expiry");
             fallback.set_nonblocking(true).expect("fallback nonblocking");
@@ -335,7 +342,15 @@ fn assert_ambiguous_flow_policy(hard_error: bool) {
     assert!(!entry.answered);
     assert!(!entry.awaiting_response);
     if hard_error {
-        super::super::flow_selection::retire_failed_udp_flow(&state, &mut flows, &key, None, Instant::now()).unwrap();
+        super::super::flow_selection::retire_failed_udp_flow(
+            &state,
+            &mut flows,
+            &key,
+            None,
+            Instant::now(),
+            &mut Default::default(),
+        )
+        .unwrap();
         let mut actual = [0; 2048];
         let n = fallback.recv(&mut actual).unwrap();
         assert_eq!(&actual[..n], pending);
@@ -344,7 +359,14 @@ fn assert_ambiguous_flow_policy(hard_error: bool) {
         return;
     }
     let expiry = entry.last_used + UDP_FLOW_IDLE_TIMEOUT + Duration::from_millis(1);
-    super::super::flow_selection::expire_udp_flows(&state, &mut flows, None, expiry, &mut Vec::new())
-        .expect("expire ambiguous flow");
+    super::super::flow_selection::expire_udp_flows(
+        &state,
+        &mut flows,
+        None,
+        expiry,
+        &mut Vec::new(),
+        &mut Default::default(),
+    )
+    .expect("expire ambiguous flow");
     assert!(flows.is_empty());
 }

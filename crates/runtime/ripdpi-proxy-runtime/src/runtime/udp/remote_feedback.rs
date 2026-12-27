@@ -1,7 +1,9 @@
-use std::cell::Cell;
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
-use std::rc::Rc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 pub(super) use ripdpi_proxy_runtime_adapter::model::session::udp_feedback::{self, Nonce};
 use ripdpi_proxy_runtime_adapter::platform::udp_error_queue;
@@ -14,10 +16,11 @@ const HISTORY_LIMIT: usize = 64;
 const RECORD_CHARGE: usize = 256;
 const ASSOCIATION_BUDGET: usize = 256 * 1024;
 
-pub(super) type FeedbackBudget = Rc<Cell<usize>>;
+// A pending setup can release the old flow from its worker thread.
+pub(super) type FeedbackBudget = Arc<AtomicUsize>;
 
 pub(super) fn new_budget() -> FeedbackBudget {
-    Rc::new(Cell::new(0))
+    Arc::new(AtomicUsize::new(0))
 }
 
 struct SentDatagram {
@@ -69,7 +72,7 @@ impl FlowFeedback {
 
     fn release(&mut self) {
         if let Some(budget) = self.budget.take() {
-            budget.set(budget.get().saturating_sub(self.history.len() * RECORD_CHARGE));
+            budget.fetch_sub(self.history.len() * RECORD_CHARGE, Ordering::Relaxed);
         }
         self.history = Vec::new();
     }
@@ -80,12 +83,17 @@ impl FlowFeedback {
             self.poison();
             return;
         };
-        if self.history.len() == HISTORY_LIMIT || budget.get() + RECORD_CHARGE > ASSOCIATION_BUDGET {
+        if self.history.len() == HISTORY_LIMIT
+            || budget
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+                    (used + RECORD_CHARGE <= ASSOCIATION_BUDGET).then_some(used + RECORD_CHARGE)
+                })
+                .is_err()
+        {
             // Late errors must never become uniquely attributable after history eviction.
             self.poison();
             return;
         }
-        budget.set(budget.get() + RECORD_CHARGE);
         self.history.push(SentDatagram {
             id,
             prefix: payload[..payload.len().min(PREFIX_LEN)].to_vec(),

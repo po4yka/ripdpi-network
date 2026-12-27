@@ -6,6 +6,7 @@ use ripdpi_proxy_runtime_adapter::model::socks::udp_packet_parser;
 pub(in crate::runtime) struct UdpContext {
     group_settings: UdpGroupSettingsTable,
     flow_limit: usize,
+    has_group_socks: bool,
     packet_parser: UdpPacketParser,
     payload_classifier: UdpPayloadClassifier,
 }
@@ -15,6 +16,7 @@ impl UdpContext {
         Self {
             group_settings,
             flow_limit,
+            has_group_socks: config.groups.iter().any(|group| group.policy.ext_socks.is_some()),
             packet_parser: udp_packet_parser(config),
             payload_classifier: udp_payload_classifier(config),
         }
@@ -48,6 +50,10 @@ impl UdpContext {
     }
     pub(in crate::runtime) fn flow_limit(&self) -> usize {
         self.flow_limit
+    }
+    pub(in crate::runtime) fn may_use_socks(&self, egress: DestinationEgress) -> bool {
+        matches!(egress, DestinationEgress::Upstream(_))
+            || (self.has_group_socks && egress == DestinationEgress::Tunneled)
     }
     pub(in crate::runtime) fn flow_group_policy(
         &self,
