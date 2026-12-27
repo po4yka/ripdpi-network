@@ -167,7 +167,6 @@ where
     F: FnOnce(),
 {
     let mut state = setup_io_loop(device, iface, socket_set, sessions, config, cancel, stats, dns_cache)?;
-    // Select the session transport before readiness and before the first packet can enter the loop.
     if let Some(route) = upstream {
         state.runtime.proxy_sockaddr = route;
     }

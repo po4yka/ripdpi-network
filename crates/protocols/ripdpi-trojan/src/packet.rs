@@ -57,7 +57,6 @@ impl PacketRelay for TrojanClientConfig {
     }
 }
 
-// ATYP, IPv6 address, port, payload length and CRLF. Packet routes use numeric addresses only.
 const MAX_FRAME: usize = 1 + 16 + 2 + 2 + 2 + MAX_UDP_PAYLOAD;
 
 struct ReceiveState {
@@ -65,8 +64,6 @@ struct ReceiveState {
     reader: TrojanUdpReader,
 }
 
-// The worker can interrupt a read to send a datagram. Keep the decoder across
-// polls, and never lock a stream across a suspension.
 struct DatagramStream {
     input: Mutex<ReceiveState>,
     output: Mutex<Option<Box<dyn AsyncWrite + Unpin + Send>>>,
@@ -109,7 +106,6 @@ impl PacketDatagrams for DatagramStream {
             let retire = invalidated.drop_guard_ref();
             tokio::time::timeout(timeout, async {
                 writer.write_all(&frame).await?;
-                // The first write can still be buffered with the deferred Trojan header.
                 writer.flush().await
             })
             .await
@@ -127,7 +123,6 @@ impl PacketDatagrams for DatagramStream {
             let read = poll_fn(|cx| {
                 let mut state = self.input.lock().map_err(|_| io::ErrorKind::BrokenPipe)?;
                 let ReceiveState { stream, reader } = &mut *state;
-                // Include bytes from an interrupted read and any read-ahead from a previous frame.
                 let mut limited = stream.take((MAX_FRAME - reader.buffer.len()) as u64);
                 let result = std::pin::pin!(reader.read_packet(&mut limited)).poll(cx);
                 let packet = ready!(result).map_err(error)?;

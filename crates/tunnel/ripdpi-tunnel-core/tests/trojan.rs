@@ -1,5 +1,3 @@
-//! The packet engine must carry application traffic through the selected Trojan TLS connection.
-
 mod support;
 
 use std::io;
@@ -177,7 +175,6 @@ async fn udp_rejects_untrusted_certificate_wrong_name_and_wrong_password() {
 /// # Cancel safety:
 /// NOT cancel-safe: the TLS peer and the tunnel must stay up until the DNS answer arrives.
 async fn dns_uses_the_configured_resolver_on_port_53_and_discards_an_unrelated_source() {
-    // The TLS peer answers for a documentation address. No port 53 bind or external resolver is needed.
     let resolver = [192, 0, 2, 53];
     let query = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x03ios\x04test\x00\x00\x01\x00\x01";
     let mut answer = query.to_vec();
@@ -200,7 +197,6 @@ async fn dns_uses_the_configured_resolver_on_port_53_and_discards_an_unrelated_s
         host.try_send(&build_udp_packet(CLIENT, resolver, 41003, 53, query)).unwrap();
         let (tcp, _) = listener.accept().await.unwrap();
         let mut stream = tokio_rustls::TlsAcceptor::from(Arc::new(tls)).accept(tcp).await.unwrap();
-        // Verify the whole wire request independently of the client codec.
         let mut expected =
             b"f07ca4545f340ddbb04393032ded3ee33310e46d5b7c347c7daf6e58\r\n\x03\x01\0\0\0\0\0\0\r\n".to_vec();
         expected.extend_from_slice(&[1, 192, 0, 2, 53, 0, 53, 0, 26, 13, 10]);

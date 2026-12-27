@@ -66,11 +66,21 @@ Start the next session with a fresh token, state and port.
 
 Enable the optional `packet-relay` feature of `ripdpi-trojan` and pass its
 client configuration to `ripdpi_tunnel_core::run_packet_tunnel_with_relay`.
-The packet loop uses the `PacketRelay` interface in `ripdpi-packet-io`. Use the same numeric address and port for the
+The packet loop uses the `PacketRelay` interface in `ripdpi-packet-io`.
+Use the same numeric address and port for the
 excluded route and the Trojan server. Supply the TLS name and password in
 memory. Do not set SOCKS credentials, a Unix socket, a separate UDP route,
 map DNS or split DNS. The engine sends TCP and UDP (including DNS) over TLS.
 It does not open a local proxy. Readiness does not verify the password.
+
+The platform selects the relay before the packet loop starts. The client
+checks the TLS name and the server route before it reports readiness.
+The packet loop owns the connections. If a connection attempt stops,
+close the pending socket. Discard the UDP association after an incomplete
+write. Keep partial frames and buffered bytes if a send interrupts a read.
+Flush the first write to send the Trojan header with the first datagram.
+Accept only numeric addresses in packet replies.
+
 Run `cargo test --locked -p ripdpi-tunnel-core --test trojan`
 to check packet delivery and failure handling with local TLS peers.
 
