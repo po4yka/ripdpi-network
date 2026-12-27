@@ -43,13 +43,13 @@ async fn exchange(config: SshConfig) {
 }
 
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn password_auth_exchanges_payload_with_upstream() {
     exchange(config(SshAuth::Password("loopback-test-password".into()))).await;
 }
 
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn encrypted_private_key_auth_exchanges_payload_with_upstream() {
     let pem = std::fs::read_to_string(std::env::var("RIPDPI_OUTBOUND_PRIVATE_KEY").expect("private key path"))
         .expect("test-only private key");
@@ -57,7 +57,7 @@ async fn encrypted_private_key_auth_exchanges_payload_with_upstream() {
 }
 
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn changed_host_key_is_rejected_before_authentication() {
     let mut config = config(SshAuth::Password("loopback-test-password".into()));
     config.host_key_policy =
@@ -105,7 +105,7 @@ async fn rekey_exchange(reject_changed_key: bool) {
 /// # Cancel safety
 /// NOT cancel-safe: the helper owns and joins the complete client exchange.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn same_host_key_rekey_preserves_payload() {
     rekey_exchange(false).await;
 }
@@ -113,7 +113,7 @@ async fn same_host_key_rekey_preserves_payload() {
 /// # Cancel safety
 /// NOT cancel-safe: the helper owns and joins the complete client exchange.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn changed_host_key_rekey_aborts_payload() {
     rekey_exchange(true).await;
 }
@@ -153,7 +153,7 @@ async fn close_unread_channel(concurrent_open: bool) {
 /// # Cancel safety
 /// NOT cancel-safe: the helper owns the client and its cleanup.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn unread_channel_close_is_bounded() {
     close_unread_channel(false).await;
 }
@@ -161,7 +161,7 @@ async fn unread_channel_close_is_bounded() {
 /// # Cancel safety
 /// NOT cancel-safe: the helper owns the client and its cleanup.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn unread_channel_close_is_bounded_multithread() {
     close_unread_channel(true).await;
 }

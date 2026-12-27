@@ -41,3 +41,60 @@ jobs:
       - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
       - run: python3 check_ios_crates.py
       - run: cargo test --manifest-path vendor/sysinfo/Cargo.toml --locked --lib disk_properties_require_a_matching_key_and_type
+      - name: Test packet I/O in an independent simulator consumer
+        run: python3 ci/ios-consumer.py
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_BUILD_JOBS: "2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install the Android toolchain and Android 14 image
+        run: |
+          sdkmanager "ndk;30.0.16248370" "cmake;3.22.1" "system-images;android-34;default;x86_64" emulator platform-tools
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+      - name: Build the ARM64 profile and test DoQ on Android x86_64
+        run: bash ci/android.sh
+  contracts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
+        with:
+          tool: cargo-deny@0.22.2,cargo-public-api@0.52.0
+      - run: python3 ci/check-waivers.py
+      - run: cargo deny --locked --all-features check advisories licenses sources
+      - run: rustup toolchain install nightly-2026-11-13 --profile minimal --no-self-update
+      - run: python3 ci/check-api.py
+        env:
+          RUSTUP_TOOLCHAIN: nightly-2026-11-13
+  loom:
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Test concurrency models
+        run: |
+          cargo test --locked --jobs 2 --no-fail-fast --features loom \
+            -p ripdpi-ffi-support -p ripdpi-runtime-api -p ripdpi-proxy-runtime \
+            -p ripdpi-tunnel-session -p ripdpi-monitor-engine -- loom
+  interoperability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Test all pinned VLESS, SSH, Mieru and AnyTLS peers
+        run: |
+          set -euo pipefail
+          python3 ci/run-outbound-interop.py 2>&1 | tee interop.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: upstream-interop
+          path: interop.log
+          if-no-files-found: error

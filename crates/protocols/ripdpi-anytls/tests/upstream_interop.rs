@@ -31,7 +31,7 @@ fn endpoint(name: &str) -> SocketAddr {
 }
 
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn tcp_stream_exchanges_payload_with_upstream() {
     tokio::time::timeout(Duration::from_secs(12), async {
         let client = AnyTlsClient::new(config("loopback-test-password")).expect("client");
@@ -68,7 +68,7 @@ async fn tcp_stream_exchanges_payload_with_upstream() {
 }
 
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn udp_datagrams_exchange_with_upstream() {
     tokio::time::timeout(Duration::from_secs(12), async {
         let client = AnyTlsClient::new(config("loopback-test-password")).expect("client");
@@ -93,7 +93,7 @@ async fn udp_datagrams_exchange_with_upstream() {
 }
 
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn upstream_rejects_wrong_password() {
     tokio::time::timeout(Duration::from_secs(12), async {
         let client = AnyTlsClient::new(config("incorrect-test-password")).expect("client");
@@ -110,7 +110,7 @@ async fn upstream_rejects_wrong_password() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn paused_reader_receives_the_whole_echo_from_upstream() {
     const TOTAL: usize = 4 * 1024 * 1024;
     let client = AnyTlsClient::new(config("loopback-test-password")).expect("client");
@@ -148,7 +148,7 @@ async fn paused_reader_receives_the_whole_echo_from_upstream() {
 }
 
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn a_refused_target_is_not_reported_as_a_wrong_password() {
     tokio::time::timeout(Duration::from_secs(12), async {
         let client = AnyTlsClient::new(config("loopback-test-password")).expect("client");

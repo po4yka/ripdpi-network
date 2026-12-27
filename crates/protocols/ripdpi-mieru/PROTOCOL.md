@@ -217,7 +217,7 @@ non-reusable relay-pool entry.
   single-`Decryptor` server proves nonce safety under reuse (a reused nonce would
   fail the server's decrypt).
 - **Pinned upstream loopback** (`tests/upstream_interop.rs` and
-  `scripts/tests/run-outbound-interop.py`): real upstream protocol/SOCKS server,
+  `ci/run-outbound-interop.py`): real upstream protocol/SOCKS server,
   64 KiB payloads, and concurrent isolated streams for low/middle/high.
 - **Runtime stop** (`ripdpi-relay-core` backend fixture): two SOCKS flows in
   `off` mode exchange payloads, then stop leaves zero accepted upstream carriers

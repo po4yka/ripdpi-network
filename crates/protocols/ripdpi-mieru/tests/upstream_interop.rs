@@ -1,4 +1,4 @@
-//! Real upstream interoperability; invoked by scripts/tests/run-outbound-interop.py.
+//! Real upstream interoperability; invoked by ci/run-outbound-interop.py.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use tokio::time::timeout;
 /// # Cancel safety:
 /// cancel-safe: the test owns and drops the transport and relayed stream.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn tcp_stream_exchanges_payload_with_upstream() {
     let endpoint: SocketAddr = std::env::var("RIPDPI_OUTBOUND_INTEROP_ENDPOINT")
         .expect("run through the upstream oracle script")
@@ -52,7 +52,7 @@ async fn tcp_stream_exchanges_payload_with_upstream() {
 /// # Cancel safety:
 /// cancel-safe: the connection owns the carrier; the test drops all streams on timeout.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn multiplexed_tcp_streams_exchange_without_cross_contamination() {
     let endpoint: SocketAddr = std::env::var("RIPDPI_OUTBOUND_INTEROP_ENDPOINT")
         .expect("run through the upstream oracle script")
@@ -109,7 +109,7 @@ async fn multiplexed_tcp_streams_exchange_without_cross_contamination() {
 /// # Cancel safety:
 /// cancel-safe: the connection owns the carrier; the test drops the stream on timeout.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn slow_reader_receives_every_byte_with_upstream() {
     let endpoint: SocketAddr = std::env::var("RIPDPI_OUTBOUND_INTEROP_ENDPOINT")
         .expect("run through the upstream oracle script")
@@ -160,7 +160,7 @@ async fn slow_reader_receives_every_byte_with_upstream() {
 /// # Cancel safety:
 /// NOT cancel-safe: the test closes each owned stream and carrier after its byte-exact exchange.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn advanced_tcp_settings_exchange_with_upstream() {
     let endpoint: SocketAddr = std::env::var("RIPDPI_OUTBOUND_INTEROP_ENDPOINT")
         .expect("run through the pinned peer script")

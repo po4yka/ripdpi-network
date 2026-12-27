@@ -15,7 +15,7 @@ This crate implements the VLESS client wire protocol, the REALITY TLS handshake 
 ## Compatibility test references
 
 The wire pin above is the baseline for the native VLESS and Vision codec. The
-loopback runner `scripts/tests/run-outbound-interop.py` separately tests the
+loopback runner `ci/run-outbound-interop.py` separately tests the
 production client against Xray commit
 `0afec66085a85191e9dd2a4a6646c7c9a94688d1`. That newer peer reference does not
 replace the wire pin. Record which peer revision was used with each test result.
