@@ -274,7 +274,7 @@ impl EncryptedDnsResolver {
         let label = self.endpoint_label();
         metrics::histogram!(
             "ripdpi_dns_resolution_duration_seconds",
-            "resolver_id" => label.clone(),
+            "resolver_id" => crate::endpoints::metric_resolver_id(&self.inner.endpoint),
             "protocol" => protocol_str.to_string(),
         )
         .record(elapsed.as_secs_f64());
@@ -381,13 +381,18 @@ impl EncryptedDnsResolver {
         self.exchange_blocking_with_metadata(query_bytes).map(|success| success.response_bytes)
     }
 
+    /// Public endpoint identity. A DoH URL can carry credentials in its path or query.
     pub fn endpoint_label(&self) -> String {
-        self.inner
-            .endpoint
-            .doh_url
-            .clone()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| format!("{}:{}", self.inner.endpoint.host, self.inner.endpoint.port))
+        let endpoint = &self.inner.endpoint;
+        if endpoint.protocol == EncryptedDnsProtocol::Doh {
+            return endpoint
+                .doh_url
+                .as_deref()
+                .and_then(|value| url::Url::parse(value).ok())
+                .map(|url| format!("{}://{}", url.scheme(), &url[url::Position::BeforeHost..url::Position::AfterPort]))
+                .unwrap_or_else(|| "custom".to_string());
+        }
+        format!("{}:{}", endpoint.host, endpoint.port)
     }
 
     fn exchange_deadline(&self) -> Duration {

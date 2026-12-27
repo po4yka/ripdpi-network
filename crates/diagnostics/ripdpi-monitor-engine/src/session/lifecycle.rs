@@ -19,6 +19,7 @@ struct ScanControl {
     checkpoint_report_delivered: bool,
     terminal_report_delivered: bool,
     start_in_progress: bool,
+    destroyed: bool,
 }
 
 pub struct MonitorSession {
@@ -577,6 +578,28 @@ mod tests {
             .recv_timeout(Duration::from_millis(250))
             .expect("reentrant cancel during passive clear must not deadlock");
         assert!(result.is_ok(), "start_scan failed: {result:?}");
+    }
+
+    #[test]
+    fn destroy_during_platform_clear_prevents_worker_publication_and_restart() {
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let session = Arc::new(MonitorSession::with_platform_bridge(Arc::new(BlockingClearPlatformBridge {
+            started_tx: Mutex::new(Some(started_tx)),
+            release_rx: Mutex::new(release_rx),
+        })));
+        let starting = Arc::clone(&session);
+        let start = thread::spawn(move || starting.start_scan("race".into(), request_wire()));
+        started_rx.recv_timeout(Duration::from_secs(1)).expect("entered callback");
+        session.destroy();
+        release_tx.send(()).unwrap();
+        let destroyed = Err("diagnostics session destroyed".to_owned());
+        assert_eq!(start.join().unwrap(), destroyed);
+        assert!(session.worker.lock().unwrap().is_none());
+        assert!(!session.scan_control.lock().unwrap().start_in_progress);
+        session.destroy();
+        assert_eq!(session.start_scan("second".into(), request_wire()), destroyed);
+        assert!(session.cancel.load(Ordering::Acquire));
     }
 
     #[test]

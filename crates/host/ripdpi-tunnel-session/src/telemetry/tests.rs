@@ -195,6 +195,31 @@ fn tunnel_snapshot_exposes_dht_trigger_observations() {
 }
 
 #[test]
+fn tunnel_snapshot_reports_effective_split_dns_transport_without_explicit_proxy_flag() {
+    use ripdpi_tunnel_config::{SplitDnsAction, SplitDnsPolicyConfig};
+    let mut config = socks5_config("127.0.0.1", 1080, true);
+    let mapdns = config.mapdns.as_mut().unwrap();
+    mapdns.route_dns_through_socks5 = false;
+    mapdns.encrypted_dns_protocol = Some("doh".into());
+    mapdns.encrypted_dns_doh_url = Some("https://resolver.example/dns-query".into());
+    config.split_dns_policy = Some(SplitDnsPolicyConfig {
+        canonical_digest: String::new(),
+        destination_routing_digest: String::new(),
+        default_action: SplitDnsAction::Tunneled,
+        rules: Vec::new(),
+        direct_resolver_candidates: Vec::new(),
+        bootstrap_pins: Vec::new(),
+        geosite_db_path: None,
+        coverage_reason: None,
+    });
+    let state = TunnelTelemetryState::new(None);
+    state.mark_started(&config);
+    let snapshot = state.snapshot((0, 0, 0, 0), DnsStatsSnapshot::default(), None, None);
+    assert_eq!(snapshot.relay_dns_route.as_deref(), Some("socks5"));
+    assert!(snapshot.relay_dns_fail_closed);
+}
+
+#[test]
 fn tunnel_snapshot_marks_relay_dns_route_as_fail_closed() {
     with_tunnel_event_capture(|buffers| {
         let state = TunnelTelemetryState::new(None);

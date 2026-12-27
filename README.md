@@ -24,6 +24,19 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 python3 check_ios_crates.py
 ```
 
+### Mobile runtime checks
+
+Run `python3 ci/ios-consumer.py` after the iOS checks on an Apple silicon Mac.
+It builds a separate Cargo consumer with the workspace patches and rejects
+dependency versions outside the lock file. A disposable simulator runs the
+packet tests with backpressure, cancellation, restart and a changed interface
+address. The script shuts down and deletes only the simulator it creates.
+
+The Android CI job builds the ARM64 relay profile and tunnel. It runs a DoQ
+exchange on an Android 14 x86_64 emulator and checks the size of every client
+datagram. See `ci/android.sh` for the Linux host requirements and test name.
+Physical device checks and network handover in the app remain separate.
+
 ## Integration
 
 Use a fixed revision. Cargo consumers must apply the patches from this workspace at their own workspace root. A dependency cannot set patches for its caller. The RIPDPI application imports the source tree at `native/rust/network`.
@@ -79,3 +92,38 @@ only a category. The worker distinguishes a rejected UDP ASSOCIATE, a relay
 outside the permitted route, a setup timeout, other setup errors and loss of
 an active control connection. Cancellation and idle expiry do not count.
 The consumer owns the timestamp, counters and session lifetime.
+
+
+## Runtime contracts
+
+- Keep the selected direct or explicit upstream exit on TCP retries. Before
+  the first byte, a silent connection can wait for up to 600 seconds. A
+  60-second poll lets a preconnected client stay idle. Deferred TCP Fast Open
+  uses a separate 300 ms probe for a server greeting.
+- Use `dns_query_timeout_ms` as a total budget for each tunnel DNS exchange.
+  An active split policy also selects SOCKS5 for encrypted DNS. The tunnel
+  rejects DoQ through SOCKS5 before it starts.
+- Use the public resolver label for diagnostics. A DoH label contains only
+  the origin. Custom resolvers share the `custom` metric label.
+- Read proxy and tunnel events from the owning session. Process queues retain
+  events without a registered owner. Error totals include all starts of a
+  handle. Health and link quality describe the current run.
+
+## Additional checks
+
+Run `python3 ci/check-waivers.py` and
+`cargo deny --locked --all-features check advisories licenses sources`.
+Each advisory exception needs an owner, a tracking URL, a reason in
+`deny.toml`, and a future UTC expiry date in `advisory-waivers.toml`.
+
+On Linux, run `python3 ci/check-api.py` with cargo-public-api 0.52.0 and
+`RUSTUP_TOOLCHAIN=nightly-2026-11-13`. The Network workflow also runs
+the Loom concurrency models with the `loom` feature.
+
+Run `python3 ci/run-outbound-interop.py` to test the current checkout against
+loopback VLESS, SSH, Mieru and AnyTLS peers. On this Mac use
+`build-gate --max 60 -- python3 ci/run-outbound-interop.py`. The script
+fetches the [pinned application runner](https://github.com/po4yka/RIPDPI/tree/d43cc8f4aa576cfae6fe910750d297dc111aaeda/scripts/tests)
+and checks its test list against the ignored peer tests. It requires Git,
+Python 3.11 or later, Go with toolchain downloads enabled and network access
+to the pinned sources. CI saves the results in the `upstream-interop` artifact.

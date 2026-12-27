@@ -2,12 +2,12 @@
 //!
 //! `RetransmitTracker` maintains an LRU cache of at most 512 TCP flows.
 //! For each inbound packet it checks whether the TCP sequence number
-//! regresses (seq <= last_seen_seq && payload_len > 0 && !FIN && !RST).
+//! fails to advance in TCP serial number space for a data segment.
 //! That conservative heuristic is a retransmit candidate; false negatives
 //! are preferred over false positives.
 //!
-//! Every `LOSS_EMIT_INTERVAL` loop iterations the caller reads
-//! `current_loss_pct()` and emits it via `TelemetryCallbacks::emit_loss_pct`.
+//! Every `LOSS_EMIT_INTERVAL` loop iterations the caller takes
+//! counts for the last interval. Flow sequence numbers persist across intervals.
 //!
 //! Hard invariants:
 //! - No `tracing::event!` / `log::*` on the per-packet path (O(1) cost).
@@ -83,6 +83,10 @@ impl RetransmitTracker {
             return;
         }
 
+        // A previous connection with this tuple may have closed off-path.
+        if tcp.syn() {
+            self.flows.pop(&key);
+        }
         let payload_len = tcp.payload().len();
 
         // Pure ACKs (no payload) don't advance sequence space — skip them
@@ -96,11 +100,9 @@ impl RetransmitTracker {
 
         match self.flows.get_mut(&key) {
             Some(state) => {
-                // seq <= last_seq with non-empty payload is a retransmit
-                // candidate (conservative: wrapping is ignored for simplicity;
-                // a wrap-around produces at most one spurious count per ~4 GB
-                // of flow data, which is negligible in the loss rate).
-                if seq <= state.last_seq {
+                // TCP orders sequence numbers within half of the 32-bit space.
+                // A small forward step across zero is still forward progress.
+                if seq.wrapping_sub(state.last_seq).cast_signed() <= 0 {
                     self.retransmits += 1;
                 } else {
                     state.last_seq = seq;
@@ -112,10 +114,14 @@ impl RetransmitTracker {
         }
     }
 
-    /// Returns the retransmit-derived loss percentage since the last
-    /// `reset_counters` call (or construction), clamped to 0.0..=100.0.
-    ///
-    /// Returns `0.0` when no segments have been observed yet.
+    /// Consume each observed segment once. Idle intervals have no measurement.
+    pub(in crate::io_loop) fn take_interval(&mut self) -> Option<(u64, u64)> {
+        if self.total_segments == 0 {
+            return None;
+        }
+        Some((std::mem::take(&mut self.retransmits), std::mem::take(&mut self.total_segments)))
+    }
+
     pub(in crate::io_loop) fn current_loss_pct(&self) -> f32 {
         if self.total_segments == 0 {
             return 0.0;
@@ -213,6 +219,29 @@ mod tests {
         t.observe(&data_pkt(1000, 443, 200, 10)); // forward → not retransmit
         assert_eq!(t.retransmits, 0);
         assert_eq!(t.total_segments, 2);
+    }
+
+    #[test]
+    fn wrap_and_reordered_packets_use_serial_number_order() {
+        let mut tracker = RetransmitTracker::new();
+        for seq in [u32::MAX - 15, 0, 16, 32] {
+            tracker.observe(&data_pkt(1000, 443, seq, 16));
+        }
+        assert_eq!(tracker.take_interval(), Some((0, 4)));
+        assert_eq!(tracker.take_interval(), None);
+        for seq in [32, u32::MAX - 15, 48] {
+            tracker.observe(&data_pkt(1000, 443, seq, 16));
+        }
+        assert_eq!(tracker.take_interval(), Some((2, 3)));
+    }
+
+    #[test]
+    fn syn_resets_sequence_state_without_a_previous_fin() {
+        let mut tracker = RetransmitTracker::new();
+        tracker.observe(&data_pkt(1000, 443, 500, 10));
+        tracker.observe(&ipv4_tcp_packet(1000, 443, 49, 0x02, 0));
+        tracker.observe(&data_pkt(1000, 443, 50, 10));
+        assert_eq!(tracker.take_interval(), Some((0, 2)));
     }
 
     #[test]

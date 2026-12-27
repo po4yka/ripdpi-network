@@ -46,12 +46,14 @@ impl RelayRuntime {
             return Ok(());
         }
         self.telemetry.mark_starting();
-        let server = ProxyServer::new(self.config.clone(), self.telemetry.clone())?;
-        let result = server.run(self.stop_requested.clone()).await;
+        let _stopped = std::mem::DropGuard::new(&self.telemetry, |telemetry| telemetry.mark_stopped());
+        let result = match ProxyServer::new(self.config.clone(), self.telemetry.clone()) {
+            Ok(server) => server.run(self.stop_requested.clone()).await,
+            Err(error) => Err(error),
+        };
         if let Err(error) = &result {
             self.telemetry.record_error(error.to_string());
         }
-        self.telemetry.mark_stopped();
         result
     }
 
@@ -70,6 +72,25 @@ impl RelayRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn failed_construction_records_error_and_stop_is_idempotent() {
+        // An executable is a regular file, so it cannot contain the data directory.
+        let mut config = AppsScriptRuntimeConfig::from_json(
+            r#"{"scriptIds":["script-id"],"authKey":"secret","listenPort":11980,"dataDir":"unused"}"#,
+        )
+        .unwrap();
+        config.data_dir = std::env::current_exe().unwrap();
+        let runtime = RelayRuntime::new(config);
+        let error = runtime.run().await.expect_err("invalid data directory");
+        for _ in 0..3 {
+            let snapshot = runtime.telemetry();
+            assert_eq!((snapshot.state.as_str(), snapshot.health.as_str()), ("stopped", "idle"));
+            assert_eq!(snapshot.last_error, Some(error.to_string()));
+            assert_eq!(snapshot.total_errors, 1);
+            runtime.stop();
+        }
+    }
 
     #[tokio::test]
     async fn stop_that_arrives_before_run_is_not_lost() {

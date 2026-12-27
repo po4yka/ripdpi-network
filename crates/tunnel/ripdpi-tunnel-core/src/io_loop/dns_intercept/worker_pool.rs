@@ -16,11 +16,10 @@ pub(in crate::io_loop) fn spawn_dns_worker(
     resolver: EncryptedDnsResolver,
     cancel: CancellationToken,
     timeout: Duration,
-) -> (tokio::sync::mpsc::Sender<DnsRequest>, tokio::sync::mpsc::Receiver<DnsResponse>) {
+) -> (tokio::sync::mpsc::Sender<DnsRequest>, tokio::sync::mpsc::Receiver<DnsResponse>, tokio::task::JoinHandle<()>) {
     let (req_tx, mut req_rx) = tokio::sync::mpsc::channel::<DnsRequest>(super::super::DNS_QUEUE_CAPACITY);
     let (resp_tx, resp_rx) = tokio::sync::mpsc::channel::<DnsResponse>(super::super::DNS_QUEUE_CAPACITY);
-    tokio::spawn(async move {
-        // Dropping the set on exit aborts lookups that are still in flight.
+    let worker = tokio::spawn(async move {
         let mut in_flight = JoinSet::new();
         let direct_exchanges = DirectExchanges::default();
         loop {
@@ -45,8 +44,10 @@ pub(in crate::io_loop) fn spawn_dns_worker(
                 }
             }
         }
+        // Wait for every child to release its sockets and TCP reply sender before the next session.
+        in_flight.shutdown().await;
     });
-    (req_tx, resp_rx)
+    (req_tx, resp_rx, worker)
 }
 
 /// # Cancel safety

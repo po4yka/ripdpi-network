@@ -9,8 +9,11 @@ use crate::Stats;
 
 use crate::io_loop::dns_intercept::{DnsRequest, DnsResponse, build_encrypted_dns_resolver, spawn_dns_worker};
 
-type DnsWorkerChannels =
-    (Option<tokio::sync::mpsc::Sender<DnsRequest>>, Option<tokio::sync::mpsc::Receiver<DnsResponse>>);
+type DnsWorkerChannels = (
+    Option<tokio::sync::mpsc::Sender<DnsRequest>>,
+    Option<tokio::sync::mpsc::Receiver<DnsResponse>>,
+    Option<tokio::task::JoinHandle<()>>,
+);
 
 pub(in crate::io_loop) fn configure_resolver_fallback(config: &Config, stats: &Arc<Stats>) {
     if let Some(mapdns) = config.mapdns.as_ref() {
@@ -33,14 +36,14 @@ pub(in crate::io_loop) fn build_dns_worker(
                 "split DNS policy requires an encrypted DNS resolver",
             ));
         }
-        return Ok((None, None));
+        return Ok((None, None, None));
     };
 
     let timeout = std::time::Duration::from_millis(u64::from(
         config.mapdns.as_ref().map_or(4_000, |mapdns| mapdns.dns_query_timeout_ms),
     ));
-    let (tx, rx) = spawn_dns_worker(resolver, cancel.child_token(), timeout);
-    Ok((Some(tx), Some(rx)))
+    let (tx, rx, worker) = spawn_dns_worker(resolver, cancel.child_token(), timeout);
+    Ok((Some(tx), Some(rx), Some(worker)))
 }
 
 #[cfg(test)]

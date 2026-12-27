@@ -15,7 +15,7 @@ use crate::backend_build::build_backend_with_socket_protector;
 use crate::config::ResolvedRelayRuntimeConfig;
 use crate::runtime::events::{emit_runtime_ready, emit_runtime_stopped};
 use crate::runtime::state::{RuntimeState, SessionDrainOutcome};
-use crate::runtime_validation::{MAX_CONCURRENT_SOCKS_SESSIONS, validate_runtime_config};
+use crate::runtime_validation::{MAX_CONCURRENT_SOCKS_SESSIONS, validate_backend_config, validate_startup_config};
 use crate::socks::SocksTelemetry;
 use crate::telemetry::TcpConnectObservation;
 
@@ -95,8 +95,13 @@ impl RelayRuntime {
             // ready-then-stopped event pair.
             return Ok(());
         }
-        let backend = Arc::new(build_backend_with_socket_protector(&self.config, self.socket_protector.clone()).await?);
-        validate_runtime_config(&self.config, &backend)?;
+        let port = validate_startup_config(&self.config)?;
+        let build = build_backend_with_socket_protector(&self.config, self.socket_protector.clone());
+        let Some(backend) = self.state.startup_step(build).await? else {
+            return Ok(());
+        };
+        let backend = Arc::new(backend);
+        validate_backend_config(&self.config, &backend)?;
         // Fail closed on a backend that cannot serve in-process (`off`, an
         // unknown kind, or a subprocess-only kind wired to the native runtime).
         // Binding the listener and emitting `runtime_ready` here would report
@@ -113,11 +118,16 @@ impl RelayRuntime {
 
         // Mieru/SSH/AnyTLS factories are lazy: no session or task exists before
         // the accept loop. Early listener setup failures cannot orphan their work.
-        let bind_addr = format!("{}:{}", self.config.common.local_socks_host, self.config.common.local_socks_port);
-        let listener = TcpListener::bind(&bind_addr).await?;
+        let bind = TcpListener::bind((self.config.common.local_socks_host.trim(), port));
+        let Some(listener) = self.state.startup_step(bind).await? else {
+            return backend.shutdown().await;
+        };
         let listener_address = listener.local_addr()?.to_string();
+        if !self.state.mark_running() {
+            drop(listener);
+            return backend.shutdown().await;
+        }
         self.state.set_listener_address(listener_address.clone())?;
-        self.state.mark_running();
         emit_runtime_ready(&listener_address);
         // Push readiness to any installed observer (native readiness event,
         // ADR 0003) at the same point the `runtime_ready` telemetry fires, so

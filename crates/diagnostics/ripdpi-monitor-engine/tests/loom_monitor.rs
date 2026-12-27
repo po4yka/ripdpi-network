@@ -19,23 +19,36 @@ mod tests {
     struct MonitorModel {
         cancel: Arc<AtomicBool>,
         worker: Arc<Mutex<Option<JoinHandle<()>>>>,
+        // Guarded by the worker lock at both admission and publication.
+        control: Mutex<(bool, bool)>, // (starting, destroyed)
     }
 
     impl MonitorModel {
         fn new() -> Self {
-            Self { cancel: Arc::new(AtomicBool::new(false)), worker: Arc::new(Mutex::new(None)) }
+            Self {
+                cancel: Arc::new(AtomicBool::new(false)),
+                worker: Arc::new(Mutex::new(None)),
+                control: Mutex::new((false, false)),
+            }
         }
 
-        /// Returns `true` if a new scan was started, `false` if one was already running.
-        ///
-        /// Matches the logic of `MonitorSession::start_scan`: lock worker, guard against
-        /// double-start, clear cancel flag, spawn worker thread, store handle.
+        /// Admit, release the locks for the platform callback, then publish.
         fn start_scan<F: FnOnce() + Send + 'static>(&self, scan_fn: F) -> bool {
+            {
+                let slot = self.worker.lock().unwrap();
+                let mut control = self.control.lock().unwrap();
+                if slot.is_some() || control.0 || control.1 {
+                    return false;
+                }
+                control.0 = true;
+                self.cancel.store(false, Ordering::Release);
+            }
             let mut guard = self.worker.lock().unwrap();
-            if guard.is_some() {
+            let mut control = self.control.lock().unwrap();
+            control.0 = false;
+            if control.1 {
                 return false;
             }
-            self.cancel.store(false, Ordering::Release);
             let cancel = self.cancel.clone();
             let handle = thread::spawn(move || {
                 // Worker checks cancel flag before doing work -- same as production
@@ -52,21 +65,23 @@ mod tests {
             self.cancel.store(true, Ordering::Release);
         }
 
-        /// Matches `MonitorSession::try_join_worker` exactly: holds the worker lock
-        /// across the `join()` call. This is safe because the worker thread never
-        /// acquires the worker lock itself (it only touches `shared` and `cancel`).
         fn try_join_worker(&self) {
-            let Ok(mut guard) = self.worker.lock() else {
-                return;
-            };
-            if let Some(handle) = guard.take() {
-                let _ = handle.join();
+            let handle = self.worker.lock().unwrap().take();
+            if let Some(handle) = handle {
+                handle.join().unwrap();
             }
         }
 
         fn destroy(&self) {
-            self.cancel_scan();
-            self.try_join_worker();
+            let handle = {
+                let mut worker = self.worker.lock().unwrap();
+                self.control.lock().unwrap().1 = true;
+                self.cancel_scan();
+                worker.take()
+            };
+            if let Some(handle) = handle {
+                handle.join().unwrap();
+            }
         }
     }
 
@@ -83,18 +98,10 @@ mod tests {
                 m2.destroy();
             });
 
-            let started = t_start.join().unwrap();
+            t_start.join().unwrap();
             t_destroy.join().unwrap();
-
-            // If start_scan won the race it stores a handle; destroy may have
-            // run before start_scan in some interleavings, leaving the handle
-            // behind.  In that case we clean it up here to verify no deadlock.
-            // The key invariant is: no panic, no deadlock, and the worker guard
-            // is always acquirable after both threads finish.
-            if started {
-                // Join any handle that destroy may have missed (racing interleaving).
-                model.try_join_worker();
-            }
+            assert!(model.cancel.load(Ordering::Acquire));
+            assert!(!model.start_scan(|| {}));
             assert!(model.worker.lock().unwrap().is_none());
         });
     }

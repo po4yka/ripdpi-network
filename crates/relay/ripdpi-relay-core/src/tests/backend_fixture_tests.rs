@@ -613,7 +613,7 @@ pub(super) fn relay_backend_kind_id(backend: &RelayBackend) -> Option<&'static s
 /// # Cancel safety
 /// The outer test always stops and joins the runtime before asserting an outcome.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn mieru_off_socks_payload_and_stop_with_upstream() {
     let endpoint: SocketAddr =
         std::env::var("RIPDPI_OUTBOUND_INTEROP_ENDPOINT").expect("upstream runner").parse().expect("loopback endpoint");
@@ -786,7 +786,7 @@ async fn vless_reality_mux_keeps_its_carrier_when_the_server_drops_a_refused_sub
 /// # Cancel safety
 /// cancel-safe: the deadline drops the owned backend and XUDP association.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn vless_reality_xhttp_xudp_with_upstream() {
     let env = |name: &str| std::env::var(name).expect("run through the pinned upstream oracle runner");
     let loopback = |name: &str| {

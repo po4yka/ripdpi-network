@@ -2,7 +2,6 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use arc_swap::ArcSwap;
-use ripdpi_native_log::clear_proxy_events;
 use ripdpi_proxy_config::ProxyLogContext;
 use ripdpi_quality::QualityWindow;
 use ripdpi_telemetry::LatencyHistogram;
@@ -41,6 +40,7 @@ struct TelemetryStrings {
 
 pub struct ProxyTelemetryState {
     session_id: String,
+    events: ripdpi_native_log::SessionEvents,
     log_scope: String,
     log_context: Option<ProxyLogContext>,
     running: AtomicBool,
@@ -90,9 +90,9 @@ impl ProxyTelemetryState {
         // synchronisation with other threads is needed beyond uniqueness.
         let ordinal = NEXT_PROXY_SESSION_ID.fetch_add(1, Ordering::Relaxed);
         let session_id = format!("proxy-{ordinal}");
-        clear_proxy_events();
         Self {
             log_scope: format!("proxy:{session_id}"),
+            events: ripdpi_native_log::SessionEvents::proxy(&session_id),
             session_id,
             log_context,
             running: AtomicBool::new(false),

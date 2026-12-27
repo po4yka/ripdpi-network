@@ -646,6 +646,19 @@ fn split_dns_policy_requires_active_encrypted_mapdns() {
 }
 
 #[test]
+fn complete_doq_payload_is_rejected_before_handle_allocation_when_split_dns_forces_socks() {
+    let mut payload = sample_payload();
+    payload.mapdns_address = Some("198.18.0.53".into());
+    payload.encrypted_dns_protocol = Some("doq".into());
+    payload.encrypted_dns_host = Some("dns.example".into());
+    payload.encrypted_dns_port = Some(853);
+    payload.encrypted_dns_bootstrap_ips = vec!["192.0.2.53".into()];
+    payload.split_dns_policy = Some(split_dns_policy_payload(vec!["192.0.2.53"]));
+    let error = config_from_payload(payload).expect_err("DoQ cannot use split DNS over SOCKS5");
+    assert!(error.contains("DoQ over SOCKS5 is not supported"), "{error}");
+}
+
+#[test]
 fn split_dns_policy_bootstrap_pins_are_bound_to_encrypted_resolver() {
     for (configured, pins) in [
         (vec!["94.140.14.14"], Vec::new()),

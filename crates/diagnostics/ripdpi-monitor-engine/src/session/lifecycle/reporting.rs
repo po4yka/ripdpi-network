@@ -10,13 +10,16 @@ use super::MonitorSession;
 
 impl MonitorSession {
     pub fn cancel_scan(&self) {
-        let reason = self.scan_control.lock().ok().map_or(ScanTerminationReason::UserCancelled, |scan_control| {
-            if scan_control.deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-                ScanTerminationReason::DeadlineExceeded
-            } else {
-                ScanTerminationReason::UserCancelled
-            }
-        });
+        let control = self.scan_control.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.cancel_locked(&control);
+    }
+
+    fn cancel_locked(&self, control: &super::ScanControl) {
+        let reason = if control.deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            ScanTerminationReason::DeadlineExceeded
+        } else {
+            ScanTerminationReason::UserCancelled
+        };
         if let Ok(mut cancellation_reason) = self.cancellation_reason.lock()
             && cancellation_reason.is_none()
         {
@@ -78,8 +81,13 @@ impl MonitorSession {
     /// This keeps JNI teardown bounded even when a probe is inside blocking I/O;
     /// the worker still owns its state until it exits and is reaped.
     pub fn destroy(&self) {
-        self.cancel_scan();
-        let handle = self.worker.lock().ok().and_then(|mut worker_guard| worker_guard.take());
+        let handle = {
+            let mut worker = self.worker.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut control = self.scan_control.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            control.destroyed = true;
+            self.cancel_locked(&control);
+            worker.take()
+        };
         if let Some(handle) = handle
             && let Err(handle) = WORKER_REAPER.reap(handle)
         {

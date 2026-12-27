@@ -59,7 +59,7 @@ impl DohExchange<'_> {
             (Err(err), Some(fallback)) if tls_version_refused(&err) => send(fallback).await,
             (result, _) => result,
         };
-        let response = result.map_err(|err| EncryptedDnsError::Request(format_error_chain(&err)))?;
+        let response = result.map_err(|err| EncryptedDnsError::Request(format_error_chain(&err.without_url())))?;
 
         if !response.status().is_success() {
             return Err(EncryptedDnsError::HttpStatus(response.status()));
@@ -83,7 +83,9 @@ async fn read_limited_response_body(
     }
 
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|err| EncryptedDnsError::Request(err.to_string()))? {
+    while let Some(chunk) =
+        response.chunk().await.map_err(|err| EncryptedDnsError::Request(err.without_url().to_string()))?
+    {
         if chunk.len() > MAX_DOH_RESPONSE_BYTES - body.len() {
             return Err(EncryptedDnsError::Request("DoH response body exceeds maximum size".to_string()));
         }

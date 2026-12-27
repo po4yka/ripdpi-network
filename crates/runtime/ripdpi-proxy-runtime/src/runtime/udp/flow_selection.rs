@@ -6,9 +6,9 @@ use std::time::Instant;
 
 use crate::sync::{Arc, AtomicBool, Ordering};
 
-use super::feedback::note_udp_flow_timeout_failure;
 use super::flow::{UdpClientPacket, UdpFlowActivationState, UdpFlowKey, udp_flow_at_capacity};
 use super::session::UdpFlowSession;
+use super::setup::PendingSetups;
 use super::sockets::build_udp_upstream_socket;
 use super::upstream_send::send_udp_flow_payload_with_host;
 use super::upstream_socks::{UpstreamUdpSocks, open_upstream_udp_associate};
@@ -48,8 +48,13 @@ fn build_udp_flow_upstream(
         let socket = build_udp_upstream_socket(target, protect_path, group_policy.socket.bind_low_port)?;
         return Ok((socket, None));
     };
-    let session =
-        open_upstream_udp_associate(upstream_socks_addr, protect_path, group_policy.connect_timeout, state, running)?;
+    let session = open_upstream_udp_associate(
+        upstream_socks_addr,
+        protect_path,
+        Some(group_policy.connect_timeout.unwrap_or(UDP_FLOW_IDLE_TIMEOUT)),
+        state,
+        running,
+    )?;
     let socket = build_udp_upstream_socket(session.relay_endpoint, protect_path, group_policy.socket.bind_low_port)?;
     Ok((socket, Some(session)))
 }
@@ -147,6 +152,10 @@ pub(super) fn try_advance_udp_preferred_target(
     entry: &mut UdpFlowActivationState,
     now: Instant,
 ) -> io::Result<bool> {
+    let Some(prefix) = entry.session.initial_prefix(now) else {
+        return Ok(false);
+    };
+    let prefix = prefix.to_owned();
     let payload = entry.pending_payload().to_vec();
     let hello = entry.session.retry_hello().cloned();
     let quic_sni = hello
@@ -174,7 +183,7 @@ pub(super) fn try_advance_udp_preferred_target(
         entry.source_rebind_policy = selection.policy.source_rebind;
         entry.execution_family = selection.policy.execution_family;
         entry.remote_feedback.reset_socket();
-        entry.session.reset_response_evidence();
+        entry.session.reset_for_replay();
         entry.upstream = selection.upstream.0;
         entry.upstream_socks = selection.upstream.1;
         entry.current_target = selection.target;
@@ -183,16 +192,22 @@ pub(super) fn try_advance_udp_preferred_target(
         entry.answered = false;
         store_udp_route_hint(state, entry)?;
         ensure_running(state, &entry.running)?;
+        if !prefix.iter().all(|piece| {
+            matches!(send_udp_flow_payload_with_host(state, entry, piece, now, protect_path, None, None), Ok(true))
+        }) {
+            next_index = entry.target_index + 1;
+            continue;
+        }
         match send_udp_flow_payload_with_host(state, entry, payload.as_slice(), now, protect_path, hello.as_ref(), None)
         {
-            Ok(()) => return Ok(true),
-            Err(_) => next_index = entry.target_index + 1,
+            Ok(true) => return Ok(true),
+            Ok(false) | Err(_) => next_index = entry.target_index + 1,
         }
     }
     Ok(false)
 }
 
-fn build_initial_udp_flow_entry(
+pub(super) fn build_initial_udp_flow_entry(
     state: &RuntimeState,
     protect_path: Option<&str>,
     packet: &UdpClientPacket<'_>,
@@ -254,7 +269,7 @@ fn build_initial_udp_flow_entry(
     Ok(Some(entry))
 }
 
-fn update_udp_flow_selection(
+pub(super) fn update_udp_flow_selection(
     state: &RuntimeState,
     protect_path: Option<&str>,
     entry: &mut UdpFlowActivationState,
@@ -303,13 +318,19 @@ fn update_udp_flow_selection(
     if route_changed || host_changed {
         state.control.adaptive().discard_evolver_attempt(entry.evolution_attempt.take());
     }
-    if let Some((upstream, socks)) = selection.upstream {
+    // A late SNI on an unanswered Initial completes the current flight. A
+    // different named flow needs fresh evidence even when reusing the socket.
+    let new_flow = (host_changed || route_changed) && (entry.host.is_some() || entry.answered);
+    if new_flow || selection.upstream.is_some() {
         entry.remote_feedback.reset_socket();
-        entry.session.reset_response_evidence();
-        entry.upstream = upstream;
-        entry.upstream_socks = socks;
+        entry.session = UdpFlowSession::new();
         entry.quic_migrated = false;
         entry.answered = false;
+        entry.awaiting_response = false;
+    }
+    if let Some((upstream, socks)) = selection.upstream {
+        entry.upstream = upstream;
+        entry.upstream_socks = socks;
     }
     entry.route = selection.route;
     entry.destination_egress = egress;
@@ -341,6 +362,7 @@ pub(super) fn expire_udp_flows(
     protect_path: Option<&str>,
     now: Instant,
     expired: &mut Vec<UdpFlowKey>,
+    pending: &mut PendingSetups,
 ) -> io::Result<()> {
     expired.clear();
     expired.extend(
@@ -351,7 +373,7 @@ pub(super) fn expire_udp_flows(
     );
 
     for key in expired.iter() {
-        let Some(mut entry) = flow_state.remove(key) else {
+        let Some(entry) = flow_state.remove(key) else {
             continue;
         };
         if !entry.is_active(state)
@@ -363,11 +385,7 @@ pub(super) fn expire_udp_flows(
             state.control.adaptive().discard_evolver_attempt(entry.evolution_attempt);
             continue;
         }
-        if try_advance_udp_preferred_target(state, protect_path, &mut entry, now)? {
-            flow_state.insert(key.clone(), entry);
-            continue;
-        }
-        note_udp_flow_timeout_failure(state, &entry)?;
+        pending.advance(state, flow_state, key, entry, protect_path, now)?;
     }
     Ok(())
 }
@@ -378,17 +396,14 @@ pub(super) fn retire_failed_udp_flow(
     key: &UdpFlowKey,
     protect_path: Option<&str>,
     now: Instant,
+    pending: &mut PendingSetups,
 ) -> io::Result<()> {
-    let Some(mut entry) = flow_state.remove(key) else {
+    let Some(entry) = flow_state.remove(key) else {
         return Ok(());
     };
     if !entry.is_active(state) {
         state.control.adaptive().discard_evolver_attempt(entry.evolution_attempt);
         return Ok(());
     }
-    if try_advance_udp_preferred_target(state, protect_path, &mut entry, now)? {
-        flow_state.insert(key.clone(), entry);
-        return Ok(());
-    }
-    note_udp_flow_timeout_failure(state, &entry)
+    pending.advance(state, flow_state, key, entry, protect_path, now)
 }

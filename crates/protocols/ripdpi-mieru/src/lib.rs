@@ -29,7 +29,7 @@
 //!
 //! **Verification status.** Cipher/codec primitives are covered by deterministic
 //! unit vectors and in-crate loopback tests. The pinned upstream oracle in
-//! `scripts/tests/run-outbound-interop.py` exercises TCP carrier authentication,
+//! `ci/run-outbound-interop.py` exercises TCP carrier authentication,
 //! SOCKS CONNECT, payload exchange and multiplexing against upstream Go code.
 
 mod cipher;

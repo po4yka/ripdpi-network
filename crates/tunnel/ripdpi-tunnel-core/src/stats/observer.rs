@@ -64,7 +64,17 @@ impl TelemetryCallbacks {
         }
     }
 
-    pub(crate) fn emit_loss_pct(&self, loss_pct: f32) {
+    pub fn set_segment_loss_observer(&self, observer: Arc<dyn Fn(u64, u64) + Send + Sync>) {
+        if let Ok(mut guard) = self.segment_loss_observer.lock() {
+            *guard = Some(observer);
+        }
+    }
+
+    pub(crate) fn emit_segment_loss(&self, retransmits: u64, segments: u64, loss_pct: f32) {
+        let counts = self.segment_loss_observer.lock().ok().and_then(|guard| guard.as_ref().map(Arc::clone));
+        if let Some(counts) = counts {
+            counts(retransmits, segments);
+        }
         // Same reentrancy-safety contract as `notify_dns_latency`: clone the
         // Arc inside the lock, release the lock, THEN invoke the observer.
         let observer = match self.loss_observer.lock() {

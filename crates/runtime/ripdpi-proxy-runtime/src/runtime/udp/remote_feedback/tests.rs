@@ -40,14 +40,14 @@ fn history_limits_disable_feedback_and_release_the_association_budget() {
     }
     assert!(feedback.poisoned);
     assert_eq!(feedback.matching_id(b"old"), None);
-    assert_eq!(budget.get(), 0);
+    assert_eq!(budget.load(Ordering::Relaxed), 0);
     let mut feedback = tracker(&[b"old"]);
     let budget = feedback.budget.as_ref().expect("active budget").clone();
-    budget.set(ASSOCIATION_BUDGET);
+    budget.store(ASSOCIATION_BUDGET, Ordering::Relaxed);
     feedback.pending_id = Some(2);
     feedback.record_send(b"new");
     assert!(feedback.poisoned);
-    assert_eq!(budget.get(), ASSOCIATION_BUDGET - RECORD_CHARGE);
+    assert_eq!(budget.load(Ordering::Relaxed), ASSOCIATION_BUDGET - RECORD_CHARGE);
 }
 
 #[test]
@@ -56,11 +56,11 @@ fn untracked_replay_disables_feedback_and_drop_releases_history() {
     let budget = feedback.budget.as_ref().expect("active budget").clone();
     feedback.record_send(b"untracked");
     assert!(feedback.poisoned);
-    assert_eq!(budget.get(), 0);
+    assert_eq!(budget.load(Ordering::Relaxed), 0);
     let feedback = tracker(&[b"first", b"second"]);
     let budget = feedback.budget.as_ref().expect("active budget").clone();
     drop(feedback);
-    assert_eq!(budget.get(), 0);
+    assert_eq!(budget.load(Ordering::Relaxed), 0);
 }
 
 #[test]

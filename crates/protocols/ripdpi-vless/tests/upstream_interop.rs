@@ -59,7 +59,7 @@ async fn exchange(config: &VlessRealityConfig) {
 /// # Cancel safety:
 /// cancel-safe: timeout drops the complete owned test exchange.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn reality_tcp_exchanges_payload_with_upstream() {
     let _ = tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).with_test_writer().try_init();
     tokio::time::timeout(DEADLINE, exchange(&config("RIPDPI_OUTBOUND_INTEROP_ENDPOINT", "")))
@@ -100,7 +100,7 @@ impl<T: AsyncWrite + Unpin> AsyncWrite for FragmentedWrite<T> {
 /// # Cancel safety:
 /// cancel-safe: timeout drops both TLS layers and their socket; the exchange is not resumed.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn vision_fragmented_tls_exchanges_payload_with_upstream() {
     tokio::time::timeout(DEADLINE, async {
         for fragmented in [true, false] {
@@ -139,7 +139,7 @@ async fn vision_fragmented_tls_exchanges_payload_with_upstream() {
 /// # Cancel safety:
 /// cancel-safe: timeout drops the dedicated XUDP carrier and its reader/writer tasks.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn xudp_two_targets_exchange_with_upstream() {
     tokio::time::timeout(DEADLINE, async {
         let profile = config("RIPDPI_OUTBOUND_VISION", "xtls-rprx-vision");
@@ -208,7 +208,7 @@ async fn assert_rejected(profile: &VlessRealityConfig, expect_tls_rejection: boo
 /// # Cancel safety:
 /// cancel-safe: timeout drops all owned failed admissions and their sockets.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn upstream_rejects_invalid_reality_admission() {
     tokio::time::timeout(DEADLINE, async {
         let good = config("RIPDPI_OUTBOUND_INTEROP_ENDPOINT", "");
@@ -230,7 +230,7 @@ async fn upstream_rejects_invalid_reality_admission() {
 /// # Cancel safety:
 /// cancel-safe: excluded admissions are dropped before a fresh accepted exchange.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn upstream_enforces_reality_version_bounds() {
     tokio::time::timeout(DEADLINE, async {
         assert_rejected(&config("RIPDPI_OUTBOUND_MINIMUM", ""), true).await;
@@ -244,7 +244,7 @@ async fn upstream_enforces_reality_version_bounds() {
 /// # Cancel safety:
 /// cancel-safe: each deadline drops the affected stream; no partial exchange is reused.
 #[tokio::test]
-#[ignore = "requires pinned upstream peer; run scripts/tests/run-outbound-interop.py"]
+#[ignore = "requires pinned upstream peer; run ci/run-outbound-interop.py"]
 async fn stalled_or_closed_connections_are_bounded() {
     tokio::time::timeout(DEADLINE, async {
         let target = endpoint("RIPDPI_OUTBOUND_TCP").to_string();

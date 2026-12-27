@@ -64,9 +64,11 @@ async fn packet_pipe_matches_descriptor_and_restarts_after_backpressure() {
 
     #[cfg(not(target_os = "ios"))]
     let reference = first_tunnel_syn_ack();
-    let config = test_tunnel_config("127.0.0.1:1080".parse().unwrap());
-    let syn = |port| build_tcp_syn([10, 0, 0, 99], [127, 0, 0, 1], port, 443);
-    for _ in 0..2 {
+    // A new network can assign a different interface address on restart.
+    for subnet in [0, 0, 1] {
+        let mut config = test_tunnel_config("127.0.0.1:1080".parse().unwrap());
+        Arc::make_mut(&mut config).tunnel.ipv4 = Some(format!("10.0.{subnet}.1/24"));
+        let syn = |port| build_tcp_syn([10, 0, subnet, 99], [127, 0, 0, 1], port, 443);
         let (host, port) = PacketPipe::pair(1500, 1).unwrap();
         let stats = Arc::new(Stats::new());
         let cancel = CancellationToken::new();
@@ -83,10 +85,14 @@ async fn packet_pipe_matches_descriptor_and_restarts_after_backpressure() {
             let reply = &response[..n];
             assert_eq!(tcp_flags(reply), 0x12);
             assert_eq!(tcp_seq_ack(reply).1, 1);
-            assert_eq!(&reply[12..20], &[127, 0, 0, 1, 10, 0, 0, 99]);
+            assert_eq!(&reply[12..20], &[127, 0, 0, 1, 10, 0, subnet, 99]);
             assert_eq!(&reply[20..24], &[1, 187, 156, 64]);
             #[cfg(not(target_os = "ios"))]
-            assert_eq!(&reply[12..24], &reference[12..24]);
+            {
+                let mut expected = reference[12..24].to_vec();
+                expected[6] = subnet;
+                assert_eq!(&reply[12..24], &expected);
+            }
 
             host.try_send(&syn(40_001)).unwrap();
             host.readable().await.unwrap();

@@ -247,7 +247,25 @@ pub(crate) fn describe_runtime_health(state: &str, backend: Option<&RelayBackend
     )
 }
 
+#[cfg(test)]
 pub(crate) fn validate_runtime_config(config: &ResolvedRelayRuntimeConfig, backend: &RelayBackend) -> io::Result<()> {
+    validate_startup_config(config)?;
+    validate_backend_config(config, backend)
+}
+
+pub(crate) fn validate_backend_config(config: &ResolvedRelayRuntimeConfig, backend: &RelayBackend) -> io::Result<()> {
+    if config.common.udp_enabled && !backend.udp_capable() {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("relay backend {} does not support UDP ASSOCIATE", config.kind_id()),
+        ));
+    }
+
+    Ok(())
+}
+
+/// Run checks that need no backend before any MASQUE DNS lookup.
+pub(crate) fn validate_startup_config(config: &ResolvedRelayRuntimeConfig) -> io::Result<u16> {
     // The SOCKS listener is meant only for this app's own clients: they present
     // the per-session RFC 1929 credentials when the config carries them. A
     // non-loopback bind host would publish the relay to the local network —
@@ -265,13 +283,6 @@ pub(crate) fn validate_runtime_config(config: &ResolvedRelayRuntimeConfig, backe
     }
 
     let outbound_bind_ip = parse_outbound_bind_ip(&config.common.outbound_bind_ip)?;
-    if config.common.udp_enabled && !backend.udp_capable() {
-        return Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            format!("relay backend {} does not support UDP ASSOCIATE", config.kind_id()),
-        ));
-    }
-
     // Outbound-bind-IP support is a generic, `relay_kind`-keyed capability:
     // the descriptor table is the source of truth. An `Unsupported` kind has
     // no descriptor row and keeps the historical permissive default (allowed).
@@ -285,8 +296,8 @@ pub(crate) fn validate_runtime_config(config: &ResolvedRelayRuntimeConfig, backe
     }
 
     validate_finalmask_config(config)?;
-
-    Ok(())
+    u16::try_from(config.common.local_socks_port)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "relay SOCKS listener port out of range"))
 }
 
 pub(crate) fn validate_finalmask_config(config: &ResolvedRelayRuntimeConfig) -> io::Result<()> {

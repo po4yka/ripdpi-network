@@ -1,4 +1,6 @@
+import runpy
 import unittest
+from datetime import date
 from pathlib import Path
 
 import check_ios_crates
@@ -66,6 +68,32 @@ class NetworkWorkspaceTests(unittest.TestCase):
                     "ripdpi-proxy-runtime-adapter"}
         linked = rejected | {"ripdpi-packet-io", "ripdpi-native-protect"}
         self.assertEqual(check_ios_crates.forbidden_links(linked, {"ripdpi-snell"}), rejected)
+
+    def test_public_api_snapshots_cover_all_existing_contracts(self) -> None:
+        root = check_ios_crates.WORKSPACE
+        required = {
+            "ripdpi-diagnostics-contracts", "ripdpi-diagnostics-transport", "ripdpi-config",
+            "ripdpi-proxy-config", "ripdpi-strategy-trait", "ripdpi-ffi-support",
+            "ripdpi-failure-classifier", "ripdpi-native-protect", "ripdpi-packets",
+            "ripdpi-tls-profiles", "ripdpi-ws-transport-port", "ripdpi-runtime-platform",
+            "ripdpi-runtime-api",
+        }
+        snapshots = list(root.glob("crates/*/*/api-snapshot.txt"))
+        self.assertFalse(required - {path.parent.name for path in snapshots})
+        for path in snapshots:
+            self.assertTrue(path.with_name("Cargo.toml").is_file())
+            self.assertEqual(path.read_text().splitlines()[0], f"pub mod {path.parent.name.replace('-', '_')}")
+
+    def test_advisory_waivers_reject_expiry_duplicates_and_missing_owners(self) -> None:
+        validate = runpy.run_path(str(check_ios_crates.WORKSPACE / "ci/check-waivers.py"))["validate"]
+        today = date(2026, 12, 27)
+        ignored = [{"id": "test", "reason": "transitive dependency"}]
+        entry = dict(id="test", owner="team", expires=date(2026, 12, 28), tracking="https://example.org/task")
+        validate(ignored, [entry], today)
+        for invalid in ([], [entry, entry], [dict(entry, expires=today)], [dict(entry, owner=" ")],
+                        [dict(entry, id="different")], [dict(entry, tracking="")]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                validate(ignored, invalid, today)
 
     def test_boring_build_does_not_watch_disposable_output(self) -> None:
         script = check_ios_crates.WORKSPACE / "vendor/boring-sys/build/main.rs"

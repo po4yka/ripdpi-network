@@ -29,13 +29,19 @@ fn stopped_server() -> SocketAddr {
 }
 
 fn state_for(server: SocketAddr) -> RuntimeState {
+    state_with_exit(DestinationRoutingAction::Upstream(server), None)
+}
+
+fn state_with_exit(action: DestinationRoutingAction, group_proxy: Option<SocketAddr>) -> RuntimeState {
     let mut fallback = DesyncGroup::new(1);
     fallback.matches.detect = DETECT_TCP_RESET;
+    fallback.policy.ext_socks =
+        group_proxy.map(|addr| ripdpi_proxy_runtime_adapter::model::config::UpstreamSocksConfig { addr, auth: None });
     RuntimeState::test(RuntimeConfig {
         groups: vec![DesyncGroup::new(0), fallback],
         destination_routing: DestinationRoutingPolicy {
             rules: vec![DestinationRoutingRule {
-                action: DestinationRoutingAction::Upstream(server),
+                action,
                 network: DestinationRoutingNetwork::Tcp,
                 domains: vec![DestinationDomainMatcher {
                     kind: DestinationDomainMatcherKind::Exact,
@@ -98,4 +104,44 @@ fn a_retry_without_a_payload_host_stays_on_the_rule_server() {
 
     assert!(result.is_err());
     assert_eq!(main.accept().expect_err("no direct connect").kind(), std::io::ErrorKind::WouldBlock);
+}
+
+#[test]
+fn an_opaque_request_retries_the_direct_domain_without_using_the_group_proxy() {
+    let direct = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let proxy = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let state = state_with_exit(DestinationRoutingAction::Direct, Some(proxy.local_addr().unwrap()));
+    let target = direct.local_addr().unwrap();
+    let (client, mut app) = pair();
+    let mut client = ClientStream::Tcp(client);
+    let (upstream, mut origin) = pair();
+    let request = b"opaque request";
+    app.write_all(request).unwrap();
+    direct.set_nonblocking(true).unwrap();
+    proxy.set_nonblocking(true).unwrap();
+    let server = std::thread::spawn(move || {
+        let mut bytes = [0; 14];
+        origin.read_exact(&mut bytes).unwrap();
+        assert_eq!(&bytes, request);
+        socket2::SockRef::from(&origin).set_linger(Some(Duration::ZERO)).unwrap();
+        drop(origin);
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        loop {
+            assert_eq!(proxy.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+            if let Ok((mut stream, _)) = direct.accept() {
+                stream.set_nonblocking(false).unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                stream.read_exact(&mut bytes).unwrap();
+                assert_eq!(&bytes, request);
+                stream.write_all(b"ok").unwrap();
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "missing direct retry");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    });
+    let flow = RelayFlow { host_hint: Some("fixture.test".into()), ..RelayFlow::default() };
+    let result = prepare_relay(&mut client, upstream, &state, target, route(), None, flow, None);
+    server.join().unwrap();
+    assert_eq!(result.expect("direct retry").route.group_index, 1);
 }

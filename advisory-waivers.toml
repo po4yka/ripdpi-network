@@ -1,0 +1,6 @@
+# Same owner and expiry as the application at d43cc8f4aa576cfae6fe910750d297dc111aaeda.
+[[waivers]]
+id = "RUSTSEC-2026-0542"
+owner = "Native security maintainer"
+expires = 2027-02-28
+tracking = "https://github.com/po4yka/RIPDPI/blob/d43cc8f4aa576cfae6fe910750d297dc111aaeda/docs/tasks/issues/drop-humantime-waiver-after-arti-migration.md"

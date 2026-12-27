@@ -1,10 +1,12 @@
 pub mod ripdpi_diagnostics_transport
 pub mod ripdpi_diagnostics_transport::platform_ttl
 pub fn ripdpi_diagnostics_transport::platform_ttl::get_local_socket_ttl(&std::net::tcp::TcpStream) -> core::option::Option<u8>
+pub fn ripdpi_diagnostics_transport::platform_ttl::set_abortive_close(&std::net::tcp::TcpStream) -> std::io::error::Result<()>
+pub fn ripdpi_diagnostics_transport::platform_ttl::set_outbound_ttl(&std::net::tcp::TcpStream, u8) -> std::io::error::Result<()>
 pub mod ripdpi_diagnostics_transport::transport
 pub enum ripdpi_diagnostics_transport::transport::ConnectionStream
-pub ripdpi_diagnostics_transport::transport::ConnectionStream::Plain(std::net::tcp::TcpStream)
-pub ripdpi_diagnostics_transport::transport::ConnectionStream::Tls(alloc::boxed::Box<rustls::stream::StreamOwned<rustls::client::client_conn::connection::ClientConnection, std::net::tcp::TcpStream>>)
+pub ripdpi_diagnostics_transport::transport::ConnectionStream::Plain(ripdpi_diagnostics_transport::ProbeStream)
+pub ripdpi_diagnostics_transport::transport::ConnectionStream::Tls(alloc::boxed::Box<rustls::stream::StreamOwned<rustls::client::client_conn::connection::ClientConnection, ripdpi_diagnostics_transport::ProbeStream>>)
 impl ripdpi_diagnostics_transport::transport::ConnectionStream
 pub fn ripdpi_diagnostics_transport::transport::ConnectionStream::shutdown(&mut self)
 impl alloc::io::read::Read for ripdpi_diagnostics_transport::transport::ConnectionStream
@@ -26,6 +28,63 @@ pub fn ripdpi_diagnostics_transport::transport::TransportError::from(ripdpi_diag
 impl core::error::Error for ripdpi_diagnostics_transport::transport::DnsResolveError
 impl core::fmt::Display for ripdpi_diagnostics_transport::transport::DnsResolveError
 pub fn ripdpi_diagnostics_transport::transport::DnsResolveError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum ripdpi_diagnostics_transport::transport::ProbeStream
+pub ripdpi_diagnostics_transport::transport::ProbeStream::Tcp(std::net::tcp::TcpStream)
+pub ripdpi_diagnostics_transport::transport::ProbeStream::Unix(std::os::unix::net::stream::UnixStream)
+impl ripdpi_diagnostics_transport::ProbeStream
+pub fn ripdpi_diagnostics_transport::ProbeStream::as_tcp(&self) -> core::option::Option<&std::net::tcp::TcpStream>
+pub fn ripdpi_diagnostics_transport::ProbeStream::local_addr(&self) -> std::io::error::Result<core::option::Option<core::net::socket_addr::SocketAddr>>
+pub fn ripdpi_diagnostics_transport::ProbeStream::peer_addr(&self) -> std::io::error::Result<core::option::Option<core::net::socket_addr::SocketAddr>>
+pub fn ripdpi_diagnostics_transport::ProbeStream::read_timeout(&self) -> std::io::error::Result<core::option::Option<core::time::Duration>>
+pub fn ripdpi_diagnostics_transport::ProbeStream::set_nonblocking(&self, bool) -> std::io::error::Result<()>
+pub fn ripdpi_diagnostics_transport::ProbeStream::set_read_timeout(&self, core::option::Option<core::time::Duration>) -> std::io::error::Result<()>
+pub fn ripdpi_diagnostics_transport::ProbeStream::set_write_timeout(&self, core::option::Option<core::time::Duration>) -> std::io::error::Result<()>
+pub fn ripdpi_diagnostics_transport::ProbeStream::shutdown(&self, std::net::Shutdown) -> std::io::error::Result<()>
+pub fn ripdpi_diagnostics_transport::ProbeStream::try_clone(&self) -> std::io::error::Result<Self>
+pub fn ripdpi_diagnostics_transport::ProbeStream::write_timeout(&self) -> std::io::error::Result<core::option::Option<core::time::Duration>>
+impl alloc::io::read::Read for ripdpi_diagnostics_transport::ProbeStream
+pub fn ripdpi_diagnostics_transport::ProbeStream::read(&mut self, &mut [u8]) -> std::io::error::Result<usize>
+impl core::convert::From<std::net::tcp::TcpStream> for ripdpi_diagnostics_transport::ProbeStream
+pub fn ripdpi_diagnostics_transport::ProbeStream::from(std::net::tcp::TcpStream) -> Self
+impl core::convert::From<std::os::unix::net::stream::UnixStream> for ripdpi_diagnostics_transport::ProbeStream
+pub fn ripdpi_diagnostics_transport::ProbeStream::from(std::os::unix::net::stream::UnixStream) -> Self
+impl core::io::write::Write for ripdpi_diagnostics_transport::ProbeStream
+pub fn ripdpi_diagnostics_transport::ProbeStream::flush(&mut self) -> std::io::error::Result<()>
+pub fn ripdpi_diagnostics_transport::ProbeStream::write(&mut self, &[u8]) -> std::io::error::Result<usize>
+impl std::os::fd::owned::AsFd for ripdpi_diagnostics_transport::ProbeStream
+pub fn ripdpi_diagnostics_transport::ProbeStream::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>
+pub enum ripdpi_diagnostics_transport::transport::QuicCellStage
+pub ripdpi_diagnostics_transport::transport::QuicCellStage::Other
+pub ripdpi_diagnostics_transport::transport::QuicCellStage::Timeout
+pub ripdpi_diagnostics_transport::transport::QuicCellStage::ValidInitial
+pub ripdpi_diagnostics_transport::transport::QuicCellStage::VersionNegotiationOnly
+pub enum ripdpi_diagnostics_transport::transport::QuicMatrixLimit
+pub ripdpi_diagnostics_transport::transport::QuicMatrixLimit::InitialStageOnly
+pub ripdpi_diagnostics_transport::transport::QuicMatrixLimit::LocalPortSeparationOnly
+pub enum ripdpi_diagnostics_transport::transport::QuicMatrixSni
+pub ripdpi_diagnostics_transport::transport::QuicMatrixSni::Control
+pub ripdpi_diagnostics_transport::transport::QuicMatrixSni::Test
+pub enum ripdpi_diagnostics_transport::transport::QuicMatrixStop
+pub ripdpi_diagnostics_transport::transport::QuicMatrixStop::Cancelled
+pub ripdpi_diagnostics_transport::transport::QuicMatrixStop::DeadlineExceeded
+pub enum ripdpi_diagnostics_transport::transport::QuicMatrixVersion
+pub ripdpi_diagnostics_transport::transport::QuicMatrixVersion::V1
+pub ripdpi_diagnostics_transport::transport::QuicMatrixVersion::V2
+impl ripdpi_diagnostics_transport::transport::QuicMatrixVersion
+pub fn ripdpi_diagnostics_transport::transport::QuicMatrixVersion::wire(self) -> u32
+pub enum ripdpi_diagnostics_transport::transport::QuicReply
+pub ripdpi_diagnostics_transport::transport::QuicReply::Other
+pub ripdpi_diagnostics_transport::transport::QuicReply::ValidInitial
+pub ripdpi_diagnostics_transport::transport::QuicReply::VersionNegotiation
+pub enum ripdpi_diagnostics_transport::transport::QuicVersionStatus
+pub ripdpi_diagnostics_transport::transport::QuicVersionStatus::Inconclusive
+pub ripdpi_diagnostics_transport::transport::QuicVersionStatus::TestAnswered
+pub ripdpi_diagnostics_transport::transport::QuicVersionStatus::TestMixed
+pub ripdpi_diagnostics_transport::transport::QuicVersionStatus::TestNotAnswered
+pub ripdpi_diagnostics_transport::transport::QuicVersionStatus::UnsupportedByEndpoint
+impl ripdpi_diagnostics_transport::transport::QuicVersionStatus
+pub fn ripdpi_diagnostics_transport::transport::QuicVersionStatus::differs(ripdpi_diagnostics_transport::transport::QuicVersionStatus, ripdpi_diagnostics_transport::transport::QuicVersionStatus) -> bool
+pub fn ripdpi_diagnostics_transport::transport::QuicVersionStatus::of(&[ripdpi_diagnostics_transport::transport::QuicMatrixCell], ripdpi_diagnostics_transport::transport::QuicMatrixVersion) -> ripdpi_diagnostics_transport::transport::QuicVersionStatus
 pub enum ripdpi_diagnostics_transport::transport::TargetAddress
 pub ripdpi_diagnostics_transport::transport::TargetAddress::Host(alloc::string::String)
 pub ripdpi_diagnostics_transport::transport::TargetAddress::Ip(core::net::ip_addr::IpAddr)
@@ -36,6 +95,9 @@ pub ripdpi_diagnostics_transport::transport::TransportConfig::Socks5
 pub ripdpi_diagnostics_transport::transport::TransportConfig::Socks5::credentials: core::option::Option<ripdpi_diagnostics_transport::transport::Socks5Credentials>
 pub ripdpi_diagnostics_transport::transport::TransportConfig::Socks5::host: alloc::string::String
 pub ripdpi_diagnostics_transport::transport::TransportConfig::Socks5::port: u16
+pub ripdpi_diagnostics_transport::transport::TransportConfig::Socks5Unix
+pub ripdpi_diagnostics_transport::transport::TransportConfig::Socks5Unix::credentials: core::option::Option<ripdpi_diagnostics_transport::transport::Socks5Credentials>
+pub ripdpi_diagnostics_transport::transport::TransportConfig::Socks5Unix::path: ripdpi_diagnostics_contracts::types::request::config::InPathUnixPath
 #[non_exhaustive] pub enum ripdpi_diagnostics_transport::transport::TransportError
 pub ripdpi_diagnostics_transport::transport::TransportError::ConnectFailed
 pub ripdpi_diagnostics_transport::transport::TransportError::ConnectFailed::message: alloc::string::String
@@ -90,6 +152,41 @@ pub ripdpi_diagnostics_transport::transport::TransportFailureStage::Socks5Negoti
 pub ripdpi_diagnostics_transport::transport::TransportFailureStage::TcpConnect
 impl ripdpi_diagnostics_transport::transport::TransportFailureStage
 pub const fn ripdpi_diagnostics_transport::transport::TransportFailureStage::as_str(self) -> &'static str
+pub struct ripdpi_diagnostics_transport::transport::QuicCellOutcome
+pub ripdpi_diagnostics_transport::transport::QuicCellOutcome::bytes_received: usize
+pub ripdpi_diagnostics_transport::transport::QuicCellOutcome::bytes_sent: usize
+pub ripdpi_diagnostics_transport::transport::QuicCellOutcome::stage: ripdpi_diagnostics_transport::transport::QuicCellStage
+pub struct ripdpi_diagnostics_transport::transport::QuicMatrixCell
+pub ripdpi_diagnostics_transport::transport::QuicMatrixCell::local_port: u16
+pub ripdpi_diagnostics_transport::transport::QuicMatrixCell::outcome: ripdpi_diagnostics_transport::transport::QuicCellOutcome
+pub ripdpi_diagnostics_transport::transport::QuicMatrixCell::repetition: usize
+pub ripdpi_diagnostics_transport::transport::QuicMatrixCell::sequence: usize
+pub ripdpi_diagnostics_transport::transport::QuicMatrixCell::sni: ripdpi_diagnostics_transport::transport::QuicMatrixSni
+pub ripdpi_diagnostics_transport::transport::QuicMatrixCell::version: ripdpi_diagnostics_transport::transport::QuicMatrixVersion
+pub struct ripdpi_diagnostics_transport::transport::QuicResidualCell
+pub ripdpi_diagnostics_transport::transport::QuicResidualCell::control: ripdpi_diagnostics_transport::transport::QuicCellOutcome
+pub ripdpi_diagnostics_transport::transport::QuicResidualCell::local_port: u16
+pub ripdpi_diagnostics_transport::transport::QuicResidualCell::residual_state_suspected: bool
+pub ripdpi_diagnostics_transport::transport::QuicResidualCell::test: ripdpi_diagnostics_transport::transport::QuicCellOutcome
+pub ripdpi_diagnostics_transport::transport::QuicResidualCell::version: ripdpi_diagnostics_transport::transport::QuicMatrixVersion
+pub struct ripdpi_diagnostics_transport::transport::QuicVersionMatrixReport
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixReport::cells: alloc::vec::Vec<ripdpi_diagnostics_transport::transport::QuicMatrixCell>
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixReport::limits: &'static [ripdpi_diagnostics_transport::transport::QuicMatrixLimit]
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixReport::residual: core::option::Option<ripdpi_diagnostics_transport::transport::QuicResidualCell>
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixReport::stopped: core::option::Option<ripdpi_diagnostics_transport::transport::QuicMatrixStop>
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixReport::v1: ripdpi_diagnostics_transport::transport::QuicVersionStatus
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixReport::v2: ripdpi_diagnostics_transport::transport::QuicVersionStatus
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixReport::version_difference: bool
+pub struct ripdpi_diagnostics_transport::transport::QuicVersionMatrixRequest<'a>
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixRequest::cell_byte_budget: usize
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixRequest::cell_timeout: core::time::Duration
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixRequest::control_sni: &'a str
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixRequest::endpoint: core::net::socket_addr::SocketAddr
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixRequest::residual: core::option::Option<ripdpi_diagnostics_transport::transport::QuicMatrixVersion>
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixRequest::test_sni: &'a str
+pub ripdpi_diagnostics_transport::transport::QuicVersionMatrixRequest::total_deadline: core::time::Duration
+impl ripdpi_diagnostics_transport::transport::QuicVersionMatrixRequest<'_>
+pub fn ripdpi_diagnostics_transport::transport::QuicVersionMatrixRequest<'_>::run(&self, &dyn ripdpi_diagnostics_transport::transport::QuicInitialCodec, &core::sync::atomic::AtomicBool) -> core::result::Result<ripdpi_diagnostics_transport::transport::QuicVersionMatrixReport, ripdpi_diagnostics_transport::transport::TransportError>
 pub struct ripdpi_diagnostics_transport::transport::RouteExperimentConfig
 pub ripdpi_diagnostics_transport::transport::RouteExperimentConfig::diversity_buckets: usize
 pub ripdpi_diagnostics_transport::transport::RouteExperimentConfig::diversity_on_failure_only: bool
@@ -120,13 +217,18 @@ pub struct ripdpi_diagnostics_transport::transport::TransportConnectResult
 pub ripdpi_diagnostics_transport::transport::TransportConnectResult::connected_addr: core::option::Option<core::net::socket_addr::SocketAddr>
 pub ripdpi_diagnostics_transport::transport::TransportConnectResult::local_addr: core::option::Option<core::net::socket_addr::SocketAddr>
 pub ripdpi_diagnostics_transport::transport::TransportConnectResult::route_report: core::option::Option<ripdpi_diagnostics_transport::transport::RouteExperimentReport>
-pub ripdpi_diagnostics_transport::transport::TransportConnectResult::stream: std::net::tcp::TcpStream
+pub ripdpi_diagnostics_transport::transport::TransportConnectResult::stream: ripdpi_diagnostics_transport::ProbeStream
 pub struct ripdpi_diagnostics_transport::transport::UdpRelayResult
 pub ripdpi_diagnostics_transport::transport::UdpRelayResult::connected_addr: core::option::Option<core::net::socket_addr::SocketAddr>
 pub ripdpi_diagnostics_transport::transport::UdpRelayResult::local_addr: core::option::Option<core::net::socket_addr::SocketAddr>
 pub ripdpi_diagnostics_transport::transport::UdpRelayResult::payload: alloc::vec::Vec<u8>
 pub ripdpi_diagnostics_transport::transport::UdpRelayResult::route_report: core::option::Option<ripdpi_diagnostics_transport::transport::RouteExperimentReport>
-pub fn ripdpi_diagnostics_transport::transport::connect_direct(&ripdpi_diagnostics_transport::transport::TargetAddress, u16) -> core::result::Result<std::net::tcp::TcpStream, ripdpi_diagnostics_transport::transport::TransportError>
+pub const ripdpi_diagnostics_transport::transport::QUIC_MATRIX_LIMITS: &[ripdpi_diagnostics_transport::transport::QuicMatrixLimit]
+pub const ripdpi_diagnostics_transport::transport::QUIC_MATRIX_REPETITIONS: usize
+pub trait ripdpi_diagnostics_transport::transport::QuicInitialCodec
+pub fn ripdpi_diagnostics_transport::transport::QuicInitialCodec::build(&self, u32, &str) -> core::option::Option<alloc::vec::Vec<u8>>
+pub fn ripdpi_diagnostics_transport::transport::QuicInitialCodec::classify(&self, &[u8], &[u8]) -> ripdpi_diagnostics_transport::transport::QuicReply
+pub fn ripdpi_diagnostics_transport::transport::connect_direct(&ripdpi_diagnostics_transport::transport::TargetAddress, u16) -> core::result::Result<ripdpi_diagnostics_transport::ProbeStream, ripdpi_diagnostics_transport::transport::TransportError>
 pub fn ripdpi_diagnostics_transport::transport::connect_direct_address(core::net::socket_addr::SocketAddr) -> std::io::error::Result<std::net::tcp::TcpStream>
 pub fn ripdpi_diagnostics_transport::transport::connect_direct_address_with_abort(core::net::socket_addr::SocketAddr, &dyn core::ops::function::Fn() -> core::option::Option<&'static str>) -> std::io::error::Result<std::net::tcp::TcpStream>
 pub fn ripdpi_diagnostics_transport::transport::connect_transport_observed(&[ripdpi_diagnostics_transport::transport::TargetAddress], u16, &ripdpi_diagnostics_transport::transport::TransportConfig) -> core::result::Result<ripdpi_diagnostics_transport::transport::TransportConnectResult, ripdpi_diagnostics_transport::transport::TransportConnectError>
@@ -137,9 +239,10 @@ pub fn ripdpi_diagnostics_transport::transport::direct_transport() -> ripdpi_dia
 pub fn ripdpi_diagnostics_transport::transport::domain_connect_target(&ripdpi_diagnostics_contracts::types::target::DomainTarget) -> ripdpi_diagnostics_transport::transport::TargetAddress
 pub fn ripdpi_diagnostics_transport::transport::domain_connect_targets(&ripdpi_diagnostics_contracts::types::target::DomainTarget) -> alloc::vec::Vec<ripdpi_diagnostics_transport::transport::TargetAddress>
 pub fn ripdpi_diagnostics_transport::transport::encode_socks5_udp_frame(core::net::socket_addr::SocketAddr, &[u8]) -> alloc::vec::Vec<u8>
+pub fn ripdpi_diagnostics_transport::transport::first_routable_address(&[core::net::socket_addr::SocketAddr]) -> core::option::Option<core::net::socket_addr::SocketAddr>
 pub fn ripdpi_diagnostics_transport::transport::interface_index(&str) -> core::option::Option<u32>
-pub fn ripdpi_diagnostics_transport::transport::negotiate_socks5(std::net::tcp::TcpStream, &ripdpi_diagnostics_transport::transport::TargetAddress, u16) -> core::result::Result<std::net::tcp::TcpStream, ripdpi_diagnostics_transport::transport::TransportError>
-pub fn ripdpi_diagnostics_transport::transport::normalize_udp_relay_addr(core::net::socket_addr::SocketAddr, &std::net::tcp::TcpStream) -> core::result::Result<core::net::socket_addr::SocketAddr, ripdpi_diagnostics_transport::transport::TransportError>
+pub fn ripdpi_diagnostics_transport::transport::negotiate_socks5(ripdpi_diagnostics_transport::ProbeStream, &ripdpi_diagnostics_transport::transport::TargetAddress, u16) -> core::result::Result<ripdpi_diagnostics_transport::ProbeStream, ripdpi_diagnostics_transport::transport::TransportError>
+pub fn ripdpi_diagnostics_transport::transport::normalize_udp_relay_addr(core::net::socket_addr::SocketAddr, &ripdpi_diagnostics_transport::ProbeStream) -> core::result::Result<core::net::socket_addr::SocketAddr, ripdpi_diagnostics_transport::transport::TransportError>
 pub fn ripdpi_diagnostics_transport::transport::protected_tcp_socket(core::net::socket_addr::SocketAddr) -> std::io::error::Result<std::net::tcp::TcpStream>
 pub fn ripdpi_diagnostics_transport::transport::protected_udp_bind(core::net::socket_addr::SocketAddr, core::net::socket_addr::SocketAddr) -> std::io::error::Result<std::net::udp::UdpSocket>
 pub fn ripdpi_diagnostics_transport::transport::quic_connect_target(&ripdpi_diagnostics_contracts::types::target::QuicTarget) -> ripdpi_diagnostics_transport::transport::TargetAddress
@@ -149,13 +252,14 @@ pub fn ripdpi_diagnostics_transport::transport::relay_udp_direct(core::net::sock
 pub fn ripdpi_diagnostics_transport::transport::relay_udp_payload_matching_observed(&[ripdpi_diagnostics_transport::transport::TargetAddress], u16, &ripdpi_diagnostics_transport::transport::TransportConfig, &[u8], &dyn core::ops::function::Fn(&[u8]) -> bool) -> core::result::Result<ripdpi_diagnostics_transport::transport::UdpRelayResult, ripdpi_diagnostics_transport::transport::TransportError>
 pub fn ripdpi_diagnostics_transport::transport::relay_udp_payload_observed(&[ripdpi_diagnostics_transport::transport::TargetAddress], u16, &ripdpi_diagnostics_transport::transport::TransportConfig, &[u8]) -> core::result::Result<ripdpi_diagnostics_transport::transport::UdpRelayResult, ripdpi_diagnostics_transport::transport::TransportError>
 pub fn ripdpi_diagnostics_transport::transport::relay_udp_via_socks5(&str, u16, core::net::socket_addr::SocketAddr, &[u8], core::option::Option<&ripdpi_diagnostics_transport::transport::Socks5Credentials>) -> core::result::Result<(alloc::vec::Vec<u8>, core::net::socket_addr::SocketAddr), ripdpi_diagnostics_transport::transport::TransportError>
+pub fn ripdpi_diagnostics_transport::transport::relay_udp_via_socks5_unix(&ripdpi_diagnostics_contracts::types::request::config::InPathUnixPath, core::net::socket_addr::SocketAddr, &[u8], core::option::Option<&ripdpi_diagnostics_transport::transport::Socks5Credentials>) -> core::result::Result<alloc::vec::Vec<u8>, ripdpi_diagnostics_transport::transport::TransportError>
 pub fn ripdpi_diagnostics_transport::transport::resolve_addresses(&ripdpi_diagnostics_transport::transport::TargetAddress, u16) -> core::result::Result<alloc::vec::Vec<core::net::socket_addr::SocketAddr>, ripdpi_diagnostics_transport::transport::DnsResolveError>
 pub fn ripdpi_diagnostics_transport::transport::resolve_addresses_with_cancel(&ripdpi_diagnostics_transport::transport::TargetAddress, u16, &dyn core::ops::function::Fn() -> bool) -> core::result::Result<alloc::vec::Vec<core::net::socket_addr::SocketAddr>, ripdpi_diagnostics_transport::transport::DnsResolveError>
 pub fn ripdpi_diagnostics_transport::transport::resolve_first_socket_addr(&str) -> core::result::Result<core::net::socket_addr::SocketAddr, ripdpi_diagnostics_transport::transport::TransportError>
-pub fn ripdpi_diagnostics_transport::transport::run_with_socket_abort_watchdog<T>(std::net::tcp::TcpStream, &(dyn core::ops::function::Fn() -> bool + core::marker::Sync), impl core::ops::function::FnOnce() -> std::io::error::Result<T>) -> std::io::error::Result<T>
-pub fn ripdpi_diagnostics_transport::transport::run_with_socket_watchdog<T>(std::net::tcp::TcpStream, core::option::Option<&core::sync::atomic::AtomicBool>, impl core::ops::function::FnOnce() -> T) -> T
-pub fn ripdpi_diagnostics_transport::transport::socks5_noauth_handshake(&mut std::net::tcp::TcpStream) -> core::result::Result<(), ripdpi_diagnostics_transport::transport::TransportError>
-pub fn ripdpi_diagnostics_transport::transport::socks5_udp_associate(&mut std::net::tcp::TcpStream) -> core::result::Result<core::net::socket_addr::SocketAddr, ripdpi_diagnostics_transport::transport::TransportError>
+pub fn ripdpi_diagnostics_transport::transport::run_with_socket_abort_watchdog<T>(ripdpi_diagnostics_transport::ProbeStream, &(dyn core::ops::function::Fn() -> bool + core::marker::Sync), impl core::ops::function::FnOnce() -> std::io::error::Result<T>) -> std::io::error::Result<T>
+pub fn ripdpi_diagnostics_transport::transport::run_with_socket_watchdog<T>(ripdpi_diagnostics_transport::ProbeStream, core::option::Option<&core::sync::atomic::AtomicBool>, impl core::ops::function::FnOnce() -> T) -> T
+pub fn ripdpi_diagnostics_transport::transport::socks5_noauth_handshake(&mut ripdpi_diagnostics_transport::ProbeStream) -> core::result::Result<(), ripdpi_diagnostics_transport::transport::TransportError>
+pub fn ripdpi_diagnostics_transport::transport::socks5_udp_associate(&mut ripdpi_diagnostics_transport::ProbeStream) -> core::result::Result<core::net::socket_addr::SocketAddr, ripdpi_diagnostics_transport::transport::TransportError>
 pub fn ripdpi_diagnostics_transport::transport::start_address_resolution(&str, u16, core::time::Duration) -> core::result::Result<std::sync::mpsc::Receiver<core::result::Result<alloc::vec::Vec<core::net::socket_addr::SocketAddr>, ripdpi_diagnostics_transport::transport::DnsResolveError>>, ripdpi_diagnostics_transport::transport::DnsResolveError>
 pub fn ripdpi_diagnostics_transport::transport::throughput_connect_targets(core::option::Option<&str>, core::option::Option<&str>, &[alloc::string::String]) -> alloc::vec::Vec<ripdpi_diagnostics_transport::transport::TargetAddress>
 pub fn ripdpi_diagnostics_transport::transport::transport_for_request_with_session(&ripdpi_diagnostics_contracts::types::request::config::ScanRequest, &str) -> ripdpi_diagnostics_transport::transport::TransportConfig
@@ -191,5 +295,30 @@ pub fn ripdpi_diagnostics_transport::ws_tls::WsOverTlsTarget::new(impl core::con
 pub fn ripdpi_diagnostics_transport::ws_tls::WsOverTlsTarget::with_binary_subprotocol(self) -> Self
 pub fn ripdpi_diagnostics_transport::ws_tls::WsOverTlsTarget::with_resolved_addr(self, core::option::Option<core::net::socket_addr::SocketAddr>) -> Self
 pub fn ripdpi_diagnostics_transport::ws_tls::WsOverTlsTarget::with_transport(self, ripdpi_diagnostics_transport::transport::TransportConfig) -> Self
-pub type ripdpi_diagnostics_transport::ws_tls::WsOverTlsStream = tungstenite::protocol::WebSocket<rustls::stream::StreamOwned<rustls::client::client_conn::connection::ClientConnection, std::net::tcp::TcpStream>>
+pub type ripdpi_diagnostics_transport::ws_tls::WsOverTlsStream = tungstenite::protocol::WebSocket<rustls::stream::StreamOwned<rustls::client::client_conn::connection::ClientConnection, ripdpi_diagnostics_transport::ProbeStream>>
 pub type ripdpi_diagnostics_transport::ws_tls::WsTlsKeyLogCallback = alloc::sync::Arc<dyn rustls::key_log::KeyLog>
+pub enum ripdpi_diagnostics_transport::ProbeStream
+pub ripdpi_diagnostics_transport::ProbeStream::Tcp(std::net::tcp::TcpStream)
+pub ripdpi_diagnostics_transport::ProbeStream::Unix(std::os::unix::net::stream::UnixStream)
+impl ripdpi_diagnostics_transport::ProbeStream
+pub fn ripdpi_diagnostics_transport::ProbeStream::as_tcp(&self) -> core::option::Option<&std::net::tcp::TcpStream>
+pub fn ripdpi_diagnostics_transport::ProbeStream::local_addr(&self) -> std::io::error::Result<core::option::Option<core::net::socket_addr::SocketAddr>>
+pub fn ripdpi_diagnostics_transport::ProbeStream::peer_addr(&self) -> std::io::error::Result<core::option::Option<core::net::socket_addr::SocketAddr>>
+pub fn ripdpi_diagnostics_transport::ProbeStream::read_timeout(&self) -> std::io::error::Result<core::option::Option<core::time::Duration>>
+pub fn ripdpi_diagnostics_transport::ProbeStream::set_nonblocking(&self, bool) -> std::io::error::Result<()>
+pub fn ripdpi_diagnostics_transport::ProbeStream::set_read_timeout(&self, core::option::Option<core::time::Duration>) -> std::io::error::Result<()>
+pub fn ripdpi_diagnostics_transport::ProbeStream::set_write_timeout(&self, core::option::Option<core::time::Duration>) -> std::io::error::Result<()>
+pub fn ripdpi_diagnostics_transport::ProbeStream::shutdown(&self, std::net::Shutdown) -> std::io::error::Result<()>
+pub fn ripdpi_diagnostics_transport::ProbeStream::try_clone(&self) -> std::io::error::Result<Self>
+pub fn ripdpi_diagnostics_transport::ProbeStream::write_timeout(&self) -> std::io::error::Result<core::option::Option<core::time::Duration>>
+impl alloc::io::read::Read for ripdpi_diagnostics_transport::ProbeStream
+pub fn ripdpi_diagnostics_transport::ProbeStream::read(&mut self, &mut [u8]) -> std::io::error::Result<usize>
+impl core::convert::From<std::net::tcp::TcpStream> for ripdpi_diagnostics_transport::ProbeStream
+pub fn ripdpi_diagnostics_transport::ProbeStream::from(std::net::tcp::TcpStream) -> Self
+impl core::convert::From<std::os::unix::net::stream::UnixStream> for ripdpi_diagnostics_transport::ProbeStream
+pub fn ripdpi_diagnostics_transport::ProbeStream::from(std::os::unix::net::stream::UnixStream) -> Self
+impl core::io::write::Write for ripdpi_diagnostics_transport::ProbeStream
+pub fn ripdpi_diagnostics_transport::ProbeStream::flush(&mut self) -> std::io::error::Result<()>
+pub fn ripdpi_diagnostics_transport::ProbeStream::write(&mut self, &[u8]) -> std::io::error::Result<usize>
+impl std::os::fd::owned::AsFd for ripdpi_diagnostics_transport::ProbeStream
+pub fn ripdpi_diagnostics_transport::ProbeStream::as_fd(&self) -> std::os::fd::owned::BorrowedFd<'_>

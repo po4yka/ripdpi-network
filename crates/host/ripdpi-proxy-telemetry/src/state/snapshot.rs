@@ -1,6 +1,5 @@
 use std::sync::atomic::Ordering;
 
-use ripdpi_native_log::drain_proxy_events;
 use ripdpi_telemetry::LatencyDistributions;
 
 use super::ProxyTelemetryState;
@@ -52,7 +51,7 @@ impl ProxyTelemetryState {
     pub fn snapshot(&self) -> NativeRuntimeSnapshot {
         // Drain readiness events before dependent fields: an event observed here was
         // emitted after listener publication, and its channel receive synchronizes that write.
-        let native_events = drain_proxy_events().into_iter().map(NativeRuntimeEvent::from).collect();
+        let native_events = self.events.drain().into_iter().map(NativeRuntimeEvent::from).collect();
         // Ordering: Acquire -- pairs with on_listener_started's Release after listener metadata.
         // Read dependent strings afterward and use one lifecycle observation for state/health.
         let running = self.running.load(Ordering::Acquire);

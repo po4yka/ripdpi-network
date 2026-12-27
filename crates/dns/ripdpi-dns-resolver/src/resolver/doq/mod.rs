@@ -102,7 +102,7 @@ impl EncryptedDnsResolver {
                     &self.inner.dot_tls_config,
                 )?,
                 connection: None,
-                connect_failed_at: None,
+                connect_failure: None,
             }),
         };
         if let Some(conn) = state.connection.as_ref()
@@ -111,8 +111,11 @@ impl EncryptedDnsResolver {
             return Ok((conn.clone(), true));
         }
         state.connection = None;
-        if state.connect_failed_at.is_some_and(|failed_at| failed_at.elapsed() < DOQ_CONNECT_FAILURE_BACKOFF) {
-            return Err(DoqErrorKind::Connect.error("DoQ connect failed moments ago; backing off"));
+        if let Some((failed_at, error)) = &state.connect_failure
+            && failed_at.elapsed() < DOQ_CONNECT_FAILURE_BACKOFF
+        {
+            // Preserve local setup failures. A retry during backoff has no new network evidence.
+            return Err(error.clone());
         }
         let server_name = self.inner.endpoint.tls_server_name.as_deref().unwrap_or(&self.inner.endpoint.host);
         let bootstrap_ips = self.inner.health.as_ref().map_or_else(
@@ -173,15 +176,16 @@ impl EncryptedDnsResolver {
             match result {
                 Ok(conn) => {
                     state.connection = Some(conn.clone());
-                    state.connect_failed_at = None;
+                    state.connect_failure = None;
                     return Ok((conn, false));
                 }
                 Err(error) => last_error = Some(error),
             }
         }
 
-        state.connect_failed_at = Some(tokio::time::Instant::now());
-        Err(last_error.unwrap_or(EncryptedDnsError::MissingBootstrapIps))
+        let error = last_error.unwrap_or(EncryptedDnsError::MissingBootstrapIps);
+        state.connect_failure = Some((Deadline::now(), error.clone()));
+        Err(error)
     }
 }
 

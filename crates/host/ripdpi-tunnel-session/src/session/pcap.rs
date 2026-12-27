@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, ErrorKind};
 use std::os::fd::{FromRawFd, OwnedFd};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -31,23 +31,33 @@ use crate::pcap::{
     PcapCaptureMetadata, PcapCaptureSet, PcapWriterFailure, WriterStopResult, cleanup_captures, list_captures,
 };
 
-struct ActiveCapture {
-    set: PcapCaptureSet,
+// Keep the directory reserved while the owner opens files, waits for a
+// writer, or finalizes it. None means that the owner has the set outside
+// the registry. A concurrent retirement must also cancel a pending open.
+struct CaptureSlot {
+    dir: PathBuf,
+    set_id: u64,
+    set: Option<PcapCaptureSet>,
     stats: Option<Arc<Stats>>,
     retired: bool,
 }
 
-impl ActiveCapture {
+impl CaptureSlot {
     fn request_stop(&mut self) {
-        self.set.request_stop();
+        if let Some(set) = &self.set {
+            set.retire();
+        }
         if let Some(stats) = self.stats.take() {
             stats.packets.clear();
         }
     }
+
+    fn finished(&self) -> bool {
+        self.set.as_ref().is_some_and(PcapCaptureSet::writer_finished)
+    }
 }
 
-static REGISTRY: LazyLock<Mutex<HashMap<TunnelSessionId, ActiveCapture>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static REGISTRY: LazyLock<Mutex<HashMap<TunnelSessionId, CaptureSlot>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static NEXT_SET_ID: LazyLock<AtomicU64> = LazyLock::new(|| {
     let seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -63,51 +73,71 @@ static NEXT_SET_ID: LazyLock<AtomicU64> = LazyLock::new(|| {
 /// poisoned, or a capture is already active for this session).
 pub fn pcap_start(session_handle: TunnelSessionId, capture_dir: PathBuf, max_file_bytes: i64, max_files: i32) -> i64 {
     let Ok(session) = lookup_tunnel_session(session_handle) else { return 0 };
-    let state = session.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let TunnelSessionState::Running { stats, .. } = &*state else { return 0 };
-    start_capture(
+    let running_stats = {
+        let state = session.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let TunnelSessionState::Running { stats, .. } = &*state else { return 0 };
+        stats.clone()
+    };
+    let Ok(dir) = capture_dir.canonicalize() else { return 0 };
+    let (stats, set_id) = {
+        let state = session.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let TunnelSessionState::Running { stats, .. } = &*state else { return 0 };
+        // Canonicalization can outlive the run that requested the capture.
+        if !Arc::ptr_eq(&running_stats, stats) {
+            return 0;
+        }
+        let Some(set_id) = reserve_capture(session_handle, &dir) else { return 0 };
+        (stats.clone(), set_id)
+    };
+    open_reserved_capture(
         session_handle,
-        stats.clone(),
-        capture_dir,
+        stats,
+        dir,
+        set_id,
         u64::try_from(max_file_bytes).unwrap_or(0),
         u32::try_from(max_files).unwrap_or(0),
     )
 }
 
-fn start_capture(
-    session_handle: TunnelSessionId,
+fn reserve_capture(handle: TunnelSessionId, dir: &Path) -> Option<u64> {
+    let mut registry = REGISTRY.lock().ok()?;
+    reap_retired(&mut registry);
+    if registry.contains_key(&handle) || registry.values().any(|slot| slot.dir == dir) {
+        return None;
+    }
+    let set_id = NEXT_SET_ID.fetch_add(1, Ordering::Relaxed);
+    registry.insert(handle, CaptureSlot { dir: dir.to_path_buf(), set_id, set: None, stats: None, retired: false });
+    Some(set_id)
+}
+
+fn open_reserved_capture(
+    handle: TunnelSessionId,
     stats: Arc<Stats>,
-    capture_dir: PathBuf,
+    dir: PathBuf,
+    set_id: u64,
     max_file_bytes: u64,
     max_files: u32,
 ) -> i64 {
-    let Ok(mut reg) = REGISTRY.lock() else {
-        log::error!("start_capture: registry mutex poisoned");
-        return 0;
-    };
-    let capture_dir = match capture_dir.canonicalize() {
-        Ok(capture_dir) => capture_dir,
+    let set = match PcapCaptureSet::start(set_id, dir, max_file_bytes, max_files) {
+        Ok(set) => set,
         Err(error) => {
-            log::warn!("start_capture: could not resolve capture directory: {error}");
+            REGISTRY.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&handle);
+            log::warn!("pcap start failed: {error}");
             return 0;
         }
     };
-    reap_retired(&mut reg);
-    if reg.contains_key(&session_handle) || reg.values().any(|active| active.set.dir() == capture_dir) {
-        log::warn!("start_capture: capture session or directory already has a writer");
+    let mut registry = REGISTRY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let slot = registry.get_mut(&handle).expect("opening capture keeps its reservation");
+    debug_assert_eq!(slot.set_id, set.set_id());
+    debug_assert_eq!(slot.dir, set.dir());
+    if slot.retired {
+        set.retire();
+        slot.set = Some(set);
         return 0;
     }
-    let set_id = NEXT_SET_ID.fetch_add(1, Ordering::Relaxed);
-    let set = match PcapCaptureSet::start(set_id, capture_dir, max_file_bytes, max_files) {
-        Ok(s) => s,
-        Err(err) => {
-            log::warn!("start_capture: PcapCaptureSet::start failed: {err}");
-            return 0;
-        }
-    };
-    let observer = set.observer_handle();
-    reg.insert(session_handle, ActiveCapture { set, stats: Some(stats.clone()), retired: false });
-    stats.packets.set(observer);
+    stats.packets.set(set.observer_handle());
+    slot.set = Some(set);
+    slot.stats = Some(stats);
     set_id as i64
 }
 
@@ -119,28 +149,33 @@ enum CaptureStop {
 }
 
 fn stop_capture(session_handle: TunnelSessionId, finished_only: bool) -> CaptureStop {
-    let mut reg = REGISTRY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some(active) = reg.get_mut(&session_handle) else {
-        return CaptureStop::Absent;
+    let set = {
+        let mut registry = REGISTRY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(slot) = registry.get_mut(&session_handle) else {
+            return CaptureStop::Absent;
+        };
+        if finished_only && !slot.finished() {
+            return CaptureStop::Pending;
+        }
+        slot.request_stop();
+        let Some(set) = slot.set.take() else {
+            slot.retired = true;
+            return CaptureStop::Pending;
+        };
+        set
     };
-    if finished_only && !active.set.writer_finished() {
-        return CaptureStop::Pending;
-    }
-    active.request_stop();
-    if !active.set.wait_finished() {
+    if !set.wait_finished() {
         // Keep ownership of the files while the writer is in kernel I/O.
+        let mut registry = REGISTRY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        registry.get_mut(&session_handle).expect("stopping capture keeps its reservation").set = Some(set);
         return CaptureStop::TimedOut;
     }
-    let Some(active) = reg.remove(&session_handle) else {
-        return CaptureStop::Absent;
-    };
-    let capture_dir = active.set.dir().to_path_buf();
-    let result = active.set.stop();
-    let active_set_ids =
-        reg.values().filter(|other| other.set.dir() == capture_dir).map(|other| other.set.set_id()).collect();
-    if let Err(error) = cleanup_captures(&capture_dir, &active_set_ids) {
+    let capture_dir = set.dir().to_path_buf();
+    let result = set.stop();
+    if let Err(error) = cleanup_captures(&capture_dir, std::collections::HashSet::new) {
         log::warn!("pcap stop: capture storage cleanup failed: {error}");
     }
+    REGISTRY.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&session_handle);
     CaptureStop::Finished(result)
 }
 
@@ -189,7 +224,7 @@ pub(crate) fn pcap_retire(session_handle: TunnelSessionId) {
     if let Some(active) = registry.get_mut(&session_handle) {
         active.request_stop();
         active.retired = true;
-        if active.set.writer_finished() {
+        if active.finished() {
             registry.remove(&session_handle);
         }
     }
@@ -207,8 +242,8 @@ pub fn pcap_list_captures(capture_dir: PathBuf, cleanup_only: bool) -> Option<St
     serde_json::to_string(&files).map_err(|err| log::error!("pcap_list_captures: serialize files: {err}")).ok()
 }
 
-fn reap_retired(registry: &mut HashMap<TunnelSessionId, ActiveCapture>) {
-    registry.retain(|_, active| !active.retired || !active.set.writer_finished());
+fn reap_retired(registry: &mut HashMap<TunnelSessionId, CaptureSlot>) {
+    registry.retain(|_, active| !active.retired || !active.finished());
 }
 
 fn cleanup_capture_store(capture_dir: &std::path::Path) -> std::io::Result<()> {
@@ -217,11 +252,13 @@ fn cleanup_capture_store(capture_dir: &std::path::Path) -> std::io::Result<()> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
-    let mut registry = REGISTRY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    reap_retired(&mut registry);
-    let active_set_ids =
-        registry.values().filter(|active| active.set.dir() == capture_dir).map(|active| active.set.set_id()).collect();
-    cleanup_captures(&capture_dir, &active_set_ids)
+    // Take the storage lock before sampling active IDs. A new writer must
+    // reserve storage before it creates its first file.
+    cleanup_captures(&capture_dir, || {
+        let mut registry = REGISTRY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        reap_retired(&mut registry);
+        registry.values().filter(|slot| slot.dir == capture_dir).map(|slot| slot.set_id).collect()
+    })
 }
 
 /// Adopt the destination fd transferred by `ParcelFileDescriptor.detachFd()`.
@@ -268,7 +305,8 @@ pub fn pcap_redact(source_path: PathBuf, dest_owned: OwnedFd) -> i64 {
 pub(crate) fn observer_for_session(session_handle: TunnelSessionId) -> Option<Arc<dyn PacketObserver>> {
     let reg = REGISTRY.lock().ok()?;
     let active = reg.get(&session_handle)?;
-    (!active.retired && active.stats.is_some()).then(|| active.set.observer_handle() as Arc<dyn PacketObserver>)
+    let set = active.set.as_ref()?;
+    (!active.retired && active.stats.is_some()).then(|| set.observer_handle() as Arc<dyn PacketObserver>)
 }
 
 #[cfg(test)]
@@ -286,6 +324,18 @@ mod tests {
 
     fn next_test_handle() -> TunnelSessionId {
         TunnelSessionId::from_i64(TEST_SESSION_HANDLE.fetch_add(1, TestOrdering::Relaxed))
+    }
+
+    fn start_capture(
+        handle: TunnelSessionId,
+        stats: Arc<Stats>,
+        dir: PathBuf,
+        max_file_bytes: u64,
+        max_files: u32,
+    ) -> i64 {
+        let Ok(dir) = dir.canonicalize() else { return 0 };
+        let Some(id) = reserve_capture(handle, &dir) else { return 0 };
+        open_reserved_capture(handle, stats, dir, id, max_file_bytes, max_files)
     }
 
     fn test_stats() -> Arc<Stats> {
@@ -553,6 +603,69 @@ mod tests {
         let total_packets: u64 =
             arr.iter().filter_map(|f| f.get("packetCount").and_then(serde_json::Value::as_u64)).sum();
         assert!(total_packets >= 1, "expected >=1 packet captured, got {total_packets}: {json}");
+    }
+
+    #[test]
+    fn retirement_during_open_rejects_publication_and_keeps_directory_reserved() {
+        let _serial = serial_pcap_test();
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().canonicalize().unwrap();
+        let handle = next_test_handle();
+        let id = reserve_capture(handle, &path).unwrap();
+        pcap_retire(handle);
+        assert!(reserve_capture(next_test_handle(), &path).is_none());
+        let stats = test_stats();
+        assert_eq!(open_reserved_capture(handle, stats.clone(), path, id, 1024, 1), 0);
+        assert!(!stats.packets.packet_observer_present.load(TestOrdering::Relaxed));
+        assert!(matches!(stop_capture(handle, false), CaptureStop::Finished(_)));
+    }
+
+    #[test]
+    fn blocked_finalization_does_not_hold_the_registry_or_delay_another_tunnel_stop() {
+        use crate::session::{SESSIONS, TunnelSession, destroy_session, shared_tunnel_runtime, stop_session};
+        use crate::telemetry::TunnelTelemetryState;
+        use std::time::{Duration, Instant};
+        use tokio_util::sync::CancellationToken;
+
+        let _serial = serial_pcap_test();
+        let dir = TempDir::new().unwrap();
+        let capture = next_test_handle();
+        let stats = test_stats();
+        assert!(start_capture(capture, stats.clone(), dir.path().to_path_buf(), 1024, 1) > 0);
+        let runtime = shared_tunnel_runtime().unwrap();
+        let runner = runtime.clone();
+        let cancel = Arc::new(CancellationToken::new());
+        let token = cancel.clone();
+        let worker = std::thread::spawn(move || runner.block_on(token.cancelled()));
+        let key = SESSIONS.insert(TunnelSession {
+            runtime,
+            config: Arc::new(crate::config::config_from_payload(crate::config::sample_payload()).unwrap()),
+            last_error: Arc::new(Mutex::new(None)),
+            telemetry: Arc::new(TunnelTelemetryState::new(None)),
+            state: Mutex::new(TunnelSessionState::Running { cancel: cancel.clone(), stats: test_stats(), worker }),
+        });
+        let other = TunnelSessionId::from_i64(key as i64);
+        // The writer needs this lock to rename the finished file.
+        let storage = crate::pcap::lock_storage();
+        let writer = std::thread::spawn(move || stop_capture(capture, false));
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while stats.packets.packet_observer_present.load(TestOrdering::Relaxed) {
+            assert!(Instant::now() < deadline, "capture did not begin shutdown");
+            std::thread::yield_now();
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let stopping = std::thread::spawn(move || tx.send(stop_session(other)).unwrap());
+        let stopped = rx.recv_timeout(Duration::from_secs(1));
+        let still_waiting = !writer.is_finished();
+        drop(storage);
+        stopping.join().unwrap();
+        stopped.expect("an unrelated tunnel waited for capture I/O").unwrap();
+        assert!(cancel.is_cancelled());
+        assert!(still_waiting);
+        destroy_session(other).unwrap();
+        let CaptureStop::Finished(result) = writer.join().unwrap() else { panic!("capture did not finish") };
+        assert_eq!(result.files.len(), 1);
+        assert!(result.failure.is_none());
     }
 
     #[test]

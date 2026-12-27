@@ -190,11 +190,12 @@ pub struct TelemetryCallbacks {
     /// as `dns_latency_observer`: ripdpi-tunnel-core stays observer-pattern-
     /// agnostic and does not depend on any telemetry/quality crate.
     pub quality_observer: Mutex<Option<Arc<dyn Fn(TcpConnectObservation) + Send + Sync>>>,
-    /// Optional callback invoked every `LOSS_EMIT_INTERVAL` loop iterations
-    /// with the current TCP-retransmit-derived loss percentage (0.0..=100.0).
+    /// Optional callback for the loss percentage of each non-empty TCP interval.
     /// Kept in an `Arc<dyn Fn>` for the same reason as other observers:
     /// ripdpi-tunnel-core stays observer-pattern-agnostic.
     pub loss_observer: Mutex<Option<Arc<dyn Fn(f32) + Send + Sync>>>,
+    /// Retransmit candidates and total segments from each non-empty interval.
+    pub segment_loss_observer: Mutex<Option<Arc<dyn Fn(u64, u64) + Send + Sync>>>,
 }
 
 impl Default for DnsStats {

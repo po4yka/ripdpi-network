@@ -8,9 +8,12 @@ use ripdpi_proxy_runtime_adapter::model::config::QuicInitialMode;
 use ripdpi_proxy_runtime_adapter::udp_desync::{QuicClientHello, QuicClientHelloTracker};
 
 use super::flow::{UdpClientPacket, UdpFlowActivationState, UdpFlowKey, drain_errors};
-use super::flow_selection::{ensure_udp_flow_selected, retire_failed_udp_flow};
+use super::flow_selection::{
+    build_initial_udp_flow_entry, ensure_udp_flow_selected, retire_failed_udp_flow, update_udp_flow_selection,
+};
 use super::parse_socks5_udp_packet_with_host;
 use super::remote_feedback::{FeedbackBudget, Nonce, udp_feedback};
+use super::setup::{Datagram, PendingSetups};
 use super::sockets::ClientDatagrams;
 use super::upstream_send::send_udp_flow_payload_with_host;
 use crate::runtime::state::model::destination_routing::DestinationEgress;
@@ -21,6 +24,7 @@ use crate::sync::{Arc, AtomicBool, Ordering};
 
 pub(super) struct UdpClientReceiveConfig<'a> {
     pub(super) running: Arc<AtomicBool>,
+    pub(super) pending: &'a mut PendingSetups,
     pub(super) control_peer_ip: IpAddr,
     pub(super) requested_udp_source: SocketAddr,
     pub(super) flow_limit: usize,
@@ -35,12 +39,45 @@ pub(super) fn receive_and_forward_udp_client_packet(
     client_relay: &impl ClientDatagrams,
     client_buffer: &mut [u8],
     udp_client_addr: &mut Option<SocketAddr>,
-    config: UdpClientReceiveConfig<'_>,
+    mut config: UdpClientReceiveConfig<'_>,
     flow_state: &mut HashMap<UdpFlowKey, UdpFlowActivationState>,
     state: &RuntimeState,
     protect_path: Option<&str>,
     attempt_token: Option<&AttemptCorrelationId>,
 ) -> io::Result<bool> {
+    if let Some(completed) = config.pending.take_completed()? {
+        let key = completed.key;
+        if !completed.entry.is_active(state) {
+            state.control.adaptive().discard_evolver_attempt(completed.entry.evolution_attempt);
+            return Ok(true);
+        }
+        flow_state.insert(key.clone(), completed.entry);
+        if let Some(mut first) = completed.first {
+            forward_datagram(
+                client_relay,
+                &mut config,
+                flow_state,
+                state,
+                protect_path,
+                attempt_token,
+                first.as_datagram(&key),
+                true,
+            )?;
+        }
+        for mut queued in completed.queue {
+            forward_datagram(
+                client_relay,
+                &mut config,
+                flow_state,
+                state,
+                protect_path,
+                attempt_token,
+                queued.as_datagram(&key),
+                false,
+            )?;
+        }
+        return Ok(true);
+    }
     match client_relay.recv_client(client_buffer) {
         Ok((n, sender)) => {
             let now = Instant::now();
@@ -88,72 +125,155 @@ pub(super) fn receive_and_forward_udp_client_packet(
                 None => (None, Vec::new()),
             };
             config.policy_memory.apply(state, &mut packet, &flow_key, now);
-            if !ensure_udp_flow_selected(
-                state,
-                protect_path,
+            forward_datagram(
+                client_relay,
+                &mut config,
                 flow_state,
-                config.flow_limit,
-                &packet,
-                now,
-                attempt_token,
-                &config.running,
-            )? {
-                return Ok(true);
-            }
-            if !config.running.load(Ordering::Relaxed) || state.control.shutdown_requested() {
-                return Ok(false);
-            }
-            let entry = flow_state
-                .get_mut(&packet.flow_key())
-                .ok_or_else(|| io::Error::other("udp flow entry missing after selection"))?;
-            for payload in held {
-                state.control.observe(RuntimeEvent::ApplicationTraffic { sent: payload.len() as u64, received: 0 });
-                if let Err(err) = send_udp_flow_payload_with_host(
-                    state,
-                    entry,
-                    &payload,
-                    now,
-                    protect_path,
-                    None,
-                    packet.host.as_deref(),
-                ) {
-                    tracing::debug!(io_error_kind = ?err.kind(), "held QUIC datagram was not sent");
-                }
-            }
-            if datagram_id.is_some() && !entry.socks_framed() {
-                entry.remote_feedback.begin(&entry.upstream, datagram_id, &config.feedback_budget);
-                drain_errors(state, client_relay, &packet.flow_key(), entry, config.feedback_nonce)?;
-            }
-            let send_result = send_udp_flow_payload_with_host(
                 state,
-                entry,
-                packet.payload,
-                now,
                 protect_path,
-                hello.as_ref(),
-                packet.host.as_deref(),
-            );
-            if send_result.is_ok() {
-                state
-                    .control
-                    .observe(RuntimeEvent::ApplicationTraffic { sent: packet.payload.len() as u64, received: 0 });
-            }
-            if let Err(err) = send_result {
-                if drain_errors(state, client_relay, &packet.flow_key(), entry, config.feedback_nonce)? {
-                    return Ok(true);
-                }
-                // A send error belongs to this flow only (EAGAIN on a saturated uplink, a
-                // pending ICMP error): drop the datagram and keep the other flows going.
-                tracing::debug!(io_error_kind = ?err.kind(), os_error_code = err.raw_os_error(), "UDP flow send failed");
-                if err.kind() != io::ErrorKind::WouldBlock {
-                    retire_failed_udp_flow(state, flow_state, &packet.flow_key(), protect_path, now)?;
-                }
-            }
+                attempt_token,
+                Datagram { packet, hello, held, id: datagram_id },
+                false,
+            )?;
             Ok(true)
         }
         Err(err) if matches!(err.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => Ok(false),
         Err(err) => Err(err),
     }
+}
+
+pub(super) fn forward_datagram(
+    client_relay: &impl ClientDatagrams,
+    config: &mut UdpClientReceiveConfig<'_>,
+    flow_state: &mut HashMap<UdpFlowKey, UdpFlowActivationState>,
+    state: &RuntimeState,
+    protect_path: Option<&str>,
+    attempt_token: Option<&AttemptCorrelationId>,
+    datagram: Datagram<'_>,
+    selected: bool,
+) -> io::Result<()> {
+    let now = Instant::now();
+    let key = datagram.packet.flow_key();
+    let Some(datagram) = config.pending.enqueue(&key, datagram, state) else { return Ok(()) };
+    if !selected {
+        let existing = flow_state.get(&key);
+        let active_limit = config.flow_limit.saturating_sub(config.pending.len());
+        if existing.is_none() && flow_state.len() >= active_limit {
+            state.control.observe(RuntimeEvent::ClientSlotExhausted);
+            return Ok(());
+        }
+        let packet = &datagram.packet;
+        let reselect = existing.is_none_or(|entry| {
+            !entry.is_active(state) || packet.host.is_some() && (packet.host != entry.host || packet.quic_sni.is_some())
+        });
+        if reselect
+            && state.udp.may_use_socks(state.routes.destination_egress(
+                packet.original_target,
+                packet.host.as_deref(),
+                RuntimeTransportProtocol::Udp,
+            ))
+        {
+            // Transfer ownership only after admission and a successful spawn.
+            // Saturation cannot evict the live socket or send this packet on it.
+            let (tx, rx) = std::sync::mpsc::sync_channel::<Option<UdpFlowActivationState>>(1);
+            let first = datagram.into_queued();
+            let running = config.running.clone();
+            let worker_state = state.clone();
+            let path = protect_path.map(str::to_owned);
+            let token = attempt_token.cloned();
+            let job_key = key.clone();
+            let admitted = config.pending.start(state, job_key.clone(), running.clone(), move || {
+                let Ok(previous) = rx.recv() else { return Ok(None) };
+                let packet = first.packet(&job_key);
+                let entry = if let Some(mut entry) = previous.filter(|flow| flow.is_active(&worker_state)) {
+                    if !update_udp_flow_selection(&worker_state, path.as_deref(), &mut entry, &packet)? {
+                        return Ok(None);
+                    }
+                    Some(entry)
+                } else {
+                    build_initial_udp_flow_entry(
+                        &worker_state,
+                        path.as_deref(),
+                        &packet,
+                        Instant::now(),
+                        token.as_ref(),
+                        &running,
+                    )?
+                };
+                Ok(entry.map(|entry| (entry, Some(first))))
+            });
+            if admitted && let Err(error) = tx.send(flow_state.remove(&key)) {
+                if let Some(entry) = error.0 {
+                    flow_state.insert(key, entry);
+                }
+                return Err(io::Error::other("UDP setup worker stopped before handoff"));
+            }
+            return Ok(());
+        }
+        if !reselect && existing.is_some_and(|entry| entry.destination_egress == DestinationEgress::Block) {
+            return Ok(());
+        }
+        if reselect
+            && !ensure_udp_flow_selected(
+                state,
+                protect_path,
+                flow_state,
+                active_limit,
+                packet,
+                now,
+                attempt_token,
+                &config.running,
+            )?
+        {
+            return Ok(());
+        }
+    }
+    if !config.running.load(Ordering::Relaxed) || state.control.shutdown_requested() {
+        return Ok(());
+    }
+    let entry = flow_state.get_mut(&key).ok_or_else(|| io::Error::other("udp flow entry missing after selection"))?;
+    let Datagram { packet, hello, held, id } = datagram;
+    for payload in held {
+        match send_udp_flow_payload_with_host(state, entry, &payload, now, protect_path, None, packet.host.as_deref()) {
+            Ok(true) => {
+                state.control.observe(RuntimeEvent::ApplicationTraffic { sent: payload.len() as u64, received: 0 })
+            }
+            Ok(false) | Err(_) => {
+                // The remainder cannot form a complete flight on its own.
+                state.control.adaptive().discard_evolver_attempt(entry.evolution_attempt.take());
+                flow_state.remove(&key);
+                return Ok(());
+            }
+        }
+    }
+    if id.is_some() && !entry.socks_framed() {
+        entry.remote_feedback.begin(&entry.upstream, id, &config.feedback_budget);
+        drain_errors(state, client_relay, &key, entry, config.feedback_nonce)?;
+    }
+    match send_udp_flow_payload_with_host(
+        state,
+        entry,
+        packet.payload,
+        now,
+        protect_path,
+        hello.as_ref(),
+        packet.host.as_deref(),
+    ) {
+        Ok(true) => {
+            state.control.observe(RuntimeEvent::ApplicationTraffic { sent: packet.payload.len() as u64, received: 0 })
+        }
+        Ok(false) => {}
+        Err(err) => {
+            if drain_errors(state, client_relay, &key, entry, config.feedback_nonce)? {
+                return Ok(());
+            }
+            tracing::debug!(io_error_kind = ?err.kind(), os_error_code = err.raw_os_error(), "UDP flow send failed");
+            if err.kind() != io::ErrorKind::WouldBlock {
+                retire_failed_udp_flow(state, flow_state, &key, protect_path, now, config.pending)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn decode_udp_client_packet<'a>(

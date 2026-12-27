@@ -30,6 +30,7 @@ pub struct MapDnsConfig {
     pub encrypted_dns_odoh_configs_retrieved_at_secs: Option<u64>,
     pub encrypted_dns_odoh_configs_ttl_secs: Option<u64>,
     pub encrypted_dns_tls_roots_pem: Option<String>,
+    /// Total time allowed for a DNS exchange, including bootstrap attempts and handshakes.
     #[serde(default = "default_dns_query_timeout_ms")]
     pub dns_query_timeout_ms: u32,
     #[serde(default)]
@@ -37,6 +38,13 @@ pub struct MapDnsConfig {
     pub resolver_fallback_reason: Option<String>,
     #[serde(default)]
     pub route_dns_through_socks5: bool,
+}
+
+impl MapDnsConfig {
+    /// Split DNS sends its encrypted branch through the proxy, even without the explicit flag.
+    pub fn uses_socks5(&self, split_dns_active: bool) -> bool {
+        self.route_dns_through_socks5 || split_dns_active
+    }
 }
 
 fn default_mapdns_port() -> u16 {

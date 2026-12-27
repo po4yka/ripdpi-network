@@ -7,13 +7,21 @@ use ripdpi_tunnel_core::{Stats, TcpConnectObservation};
 use super::TunnelTelemetryState;
 
 impl TunnelTelemetryState {
+    /// Reset this run before the worker can report errors or observations.
+    pub(crate) fn begin_run(&self) {
+        self.last_error.store(None);
+        self.quality_window.reset();
+        self.relay_dns_route.store(None);
+        self.relay_dns_fail_closed.store(false, Ordering::Relaxed);
+    }
+
     pub(crate) fn mark_started(&self, config: &ripdpi_tunnel_config::Config) {
         let upstream = upstream_label(config);
         self.running.store(true, Ordering::SeqCst);
         self.total_sessions.fetch_add(1, Ordering::Relaxed);
         self.upstream_address.store(Some(Arc::new(upstream.clone())));
         self.push_event("tunnel", "info", format!("tunnel started upstream={upstream}"));
-        if config.mapdns.as_ref().is_some_and(|mapdns| mapdns.route_dns_through_socks5) {
+        if config.mapdns.as_ref().is_some_and(|mapdns| mapdns.uses_socks5(config.split_dns_policy.is_some())) {
             self.mark_relay_dns_route("socks5", true);
         }
     }
@@ -28,8 +36,8 @@ impl TunnelTelemetryState {
         }));
 
         let quality_window_for_loss = self.quality_window.clone();
-        stats.callbacks.set_loss_observer(Arc::new(move |loss_pct| {
-            quality_window_for_loss.record_loss(loss_pct);
+        stats.callbacks.set_segment_loss_observer(Arc::new(move |retransmits, segments| {
+            quality_window_for_loss.record_segment_loss(retransmits, segments);
         }));
     }
 

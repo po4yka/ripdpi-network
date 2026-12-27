@@ -49,6 +49,7 @@ fn authenticated_udp_association_preserves_app_scope_in_its_worker() {
 
     let peer = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind echo peer");
     peer.set_read_timeout(Some(Duration::from_secs(3))).expect("bound echo read");
+    let quic = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let peer_addr = peer.local_addr().expect("echo peer address");
     let echo = std::thread::spawn(move || {
         let mut bytes = [0; 32];
@@ -72,10 +73,29 @@ fn authenticated_udp_association_preserves_app_scope_in_its_worker() {
     let mut response = [0; 32];
     let count = client.recv(&mut response).expect("receive relayed UDP echo");
     assert_eq!(&response[..count], datagram.as_slice());
+    echo.join().expect("join echo peer");
+    assert!(telemetry.scoped_signals.lock().unwrap().is_empty(), "a plain echo does not confirm QUIC");
+
+    // A second flow on the same authenticated association must carry the
+    // application scope through an integrity-checked QUIC exchange.
+    quic.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    let mut frame = vec![0, 0, 0, 1, 127, 0, 0, 1];
+    frame.extend_from_slice(&quic.local_addr().unwrap().port().to_be_bytes());
+    let mut request = frame.clone();
+    request.extend_from_slice(ripdpi_packets::test_support::quic::RFC9001_CLIENT_INITIAL);
+    client.send_to(&request, relay).unwrap();
+    let mut bytes = [0; 2048];
+    let (n, from) = quic.recv_from(&mut bytes).unwrap();
+    assert_eq!(&bytes[..n], ripdpi_packets::test_support::quic::RFC9001_CLIENT_INITIAL);
+    // Receiving the next request guarantees the previous response's feedback has run.
+    assert!(telemetry.scoped_signals.lock().unwrap().is_empty());
+    quic.send_to(ripdpi_packets::test_support::quic::RFC9001_SERVER_INITIAL, from).unwrap();
+    frame.extend_from_slice(ripdpi_packets::test_support::quic::RFC9001_SERVER_INITIAL);
+    let n = client.recv(&mut bytes).unwrap();
+    assert_eq!(&bytes[..n], frame.as_slice());
     // The worker sends the datagram before it records feedback.
     control.shutdown(std::net::Shutdown::Both).expect("close control");
     handler.join().expect("join association handler").expect("finish association");
-    echo.join().expect("join echo peer");
     assert_eq!(
         *telemetry.scoped_signals.lock().expect("scope events"),
         vec![("QUIC_SUCCESS".to_string(), Some(APP_A.to_string()))]

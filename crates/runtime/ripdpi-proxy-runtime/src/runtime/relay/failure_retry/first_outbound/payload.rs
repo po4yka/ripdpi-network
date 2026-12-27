@@ -3,9 +3,13 @@ use std::io::{self, Read};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
+use crate::runtime::relay::half_close::IDLE_RELAY_DEADLINE;
 use crate::runtime::state::RuntimeState;
 
-const FIRST_OUTBOUND_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+// An HTTP preconnect can remain silent across several polls. Use the same
+// idle limit as the connected relay until either side supplies its first byte.
+// Once the client writes, the request assembler owns its own short deadline.
+const FIRST_OUTBOUND_POLL_INTERVAL: Duration = Duration::from_secs(60);
 
 /// How long a client may stay silent before a deferred TFO upstream is replaced. A deferred
 /// socket has sent no SYN, so a server-first peer cannot speak until the socket connects.
@@ -72,18 +76,41 @@ pub(in crate::runtime) fn read_first_client_payload(
     buffer_size: usize,
     hostname_policy: bool,
 ) -> io::Result<FirstOutboundRead<Vec<u8>>> {
+    read_first_client_payload_until(
+        client,
+        upstream,
+        buffer_size,
+        hostname_policy,
+        Instant::now() + IDLE_RELAY_DEADLINE,
+        FIRST_OUTBOUND_POLL_INTERVAL,
+    )
+}
+
+fn read_first_client_payload_until(
+    client: &mut ClientStream,
+    upstream: Option<&TcpStream>,
+    buffer_size: usize,
+    hostname_policy: bool,
+    idle_deadline: Instant,
+    poll_interval: Duration,
+) -> io::Result<FirstOutboundRead<Vec<u8>>> {
     let original_timeout = client.read_timeout()?;
     let mut buffer = vec![0u8; buffer_size];
     let mut assembler = ripdpi_proxy_runtime_adapter::protocol_payload::OutboundRequestAssembler::new(hostname_policy);
     let mut watch_upstream = true;
     let deferred = upstream.is_some_and(ripdpi_proxy_runtime_adapter::platform::connect::tcp_fast_open_deferred);
+    let deadline = if deferred { idle_deadline.min(Instant::now() + DEFERRED_IDLE_WINDOW) } else { idle_deadline };
     let result = (|| {
         loop {
             let now = Instant::now();
-            let mut timeout = assembler.timeout(now).unwrap_or(FIRST_OUTBOUND_IDLE_TIMEOUT);
-            if deferred && !assembler.is_buffering() {
-                timeout = timeout.min(DEFERRED_IDLE_WINDOW);
+            let remaining = deadline.saturating_duration_since(now);
+            if !assembler.is_buffering() && remaining.is_zero() {
+                if deferred {
+                    break Ok(FirstOutboundRead::DeferredIdle);
+                }
+                break Err(io::Error::new(io::ErrorKind::TimedOut, "idle relay before first byte"));
             }
+            let timeout = assembler.timeout(now).unwrap_or_else(|| remaining.min(poll_interval));
             // Only a flow whose client has sent nothing yet can be server-first.
             // After the client has sent bytes, the TLS ClientHello reassembly
             // path below owns the wait, so no client bytes are dropped.
@@ -106,12 +133,11 @@ pub(in crate::runtime) fn read_first_client_payload(
                         watch_upstream = false;
                         continue;
                     }
-                    Ok(FirstReadable::Neither) if deferred => break Ok(FirstOutboundRead::DeferredIdle),
                     Ok(FirstReadable::Neither) => continue,
                     Err(err) => break Err(err),
                 }
             }
-            let _ = client.set_read_timeout(Some(timeout));
+            set_client_timeout(client, Some(timeout))?;
             match client.read(&mut buffer) {
                 Ok(0) => {
                     break Ok(assembler.finish()?.map_or(FirstOutboundRead::ClientClosed, FirstOutboundRead::Payload));
@@ -131,7 +157,21 @@ pub(in crate::runtime) fn read_first_client_payload(
             }
         }
     })();
-    let _ = client.set_read_timeout(original_timeout);
+    set_client_timeout(client, original_timeout)?;
+    result
+}
+
+fn set_client_timeout(client: &ClientStream, timeout: Option<Duration>) -> io::Result<()> {
+    let result = client.set_read_timeout(timeout);
+    // Darwin rejects SO_RCVTIMEO after both FINs, including when the
+    // receive buffer still holds the last request. Preserve those bytes.
+    #[cfg(target_vendor = "apple")]
+    if let Err(error) = &result
+        && error.kind() == io::ErrorKind::InvalidInput
+        && matches!(client, ClientStream::Tcp(stream) if stream.peer_addr().is_err())
+    {
+        return Ok(());
+    }
     result
 }
 
@@ -191,6 +231,64 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use ripdpi_packets::test_support::seeds as rust_packet_seeds;
+
+    #[test]
+    fn first_byte_wait_honors_total_idle_time_and_restores_client_timeout() {
+        for watch in [true, false] {
+            let (client, _app) = connected_pair();
+            let mut client = ClientStream::Tcp(client);
+            let (upstream, _server) = connected_pair();
+            client.set_read_timeout(Some(Duration::from_secs(7))).unwrap();
+            let start = Instant::now();
+            let result = super::read_first_client_payload_until(
+                &mut client,
+                watch.then_some(&upstream),
+                256,
+                false,
+                start + Duration::from_millis(65),
+                Duration::from_millis(10),
+            );
+            assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+            assert!(start.elapsed() >= Duration::from_millis(65));
+            assert!(start.elapsed() < Duration::from_secs(2));
+            assert_eq!(client.read_timeout().unwrap(), Some(Duration::from_secs(7)));
+        }
+    }
+
+    #[test]
+    fn preconnect_survives_idle_polls_and_close_cancels_the_wait() {
+        for close in [true, false] {
+            let (client, mut app) = connected_pair();
+            let mut client = ClientStream::Tcp(client);
+            let (upstream, _server) = connected_pair();
+            let writer = thread::spawn(move || {
+                thread::sleep(Duration::from_millis(60));
+                if !close {
+                    app.write_all(b"late payload").unwrap();
+                }
+            });
+            let started = Instant::now();
+            let outcome = super::read_first_client_payload_until(
+                &mut client,
+                Some(&upstream),
+                256,
+                false,
+                started + Duration::from_secs(3),
+                Duration::from_millis(10),
+            )
+            .unwrap();
+            writer.join().unwrap();
+            assert!(started.elapsed() < Duration::from_secs(2));
+            assert_eq!(
+                outcome,
+                if close {
+                    FirstOutboundRead::ClientClosed
+                } else {
+                    FirstOutboundRead::Payload(b"late payload".to_vec())
+                }
+            );
+        }
+    }
 
     #[test]
     fn read_first_client_payload_reassembles_multi_write_client_hello() {

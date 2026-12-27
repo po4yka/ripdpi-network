@@ -16,6 +16,7 @@ use crate::runtime::relay::session::first_response::{
 use crate::runtime::relay::session::{FirstOutboundSession, RelaySession};
 use crate::runtime::routing::reconnect_target_without_tfo;
 use crate::runtime::state::RuntimeState;
+use crate::runtime::state::model::destination_routing::DestinationEgress;
 use crate::runtime::state::model::types::{RuntimeConnectionRoute, RuntimeTransportProtocol};
 use crate::runtime_api::AttemptCorrelationId;
 use ripdpi_proxy_runtime_adapter::platform::connect::tcp_fast_open_connect_active;
@@ -168,7 +169,10 @@ impl<'a> FirstOutboundCoordinator<'a> {
                 )?;
             }
         }
-        let pinned_egress = Some(egress).filter(|egress| egress.fails_closed());
+        // A retry can use another strategy, but it must keep an explicit exit.
+        // An opaque request also keeps the authority from the SOCKS handshake.
+        let pinned_egress = (egress != DestinationEgress::Tunneled).then_some(egress);
+        let retry_host = first_payload.host.as_ref().or(self.flow.host_hint.as_ref());
 
         let mut route = self.route;
         let mut retry_state = RouteRetryState::default();
@@ -208,7 +212,7 @@ impl<'a> FirstOutboundCoordinator<'a> {
                             state: self.state,
                             target: self.target,
                             route: &route,
-                            host: first_payload.host.clone(),
+                            host: retry_host.cloned(),
                             egress: pinned_egress,
                             original_request: &first_payload.original_request,
                             upstream: &upstream,
@@ -255,7 +259,7 @@ impl<'a> FirstOutboundCoordinator<'a> {
                             state: self.state,
                             target: self.target,
                             route: &route,
-                            host: first_payload.host.clone(),
+                            host: retry_host.cloned(),
                             egress: pinned_egress,
                             original_request: &first_payload.original_request,
                             socket_used_tfo: tcp_fast_open_connect_active(&upstream),

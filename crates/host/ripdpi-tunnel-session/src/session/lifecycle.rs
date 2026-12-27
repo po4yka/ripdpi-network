@@ -23,6 +23,7 @@ pub(crate) use state::{ensure_tunnel_destroyable, ensure_tunnel_start_allowed, t
 pub(crate) use validation::validate_tun_fd;
 
 pub fn stop_session(handle: TunnelSessionId) -> Result<(), SessionError> {
+    let deadline = Instant::now() + STOP_JOIN_TIMEOUT;
     let session = lookup_tunnel_session(handle).map_err(SessionError::invalid_argument)?;
 
     let running = {
@@ -45,9 +46,10 @@ pub fn stop_session(handle: TunnelSessionId) -> Result<(), SessionError> {
         }
     };
 
+    running.0.cancel();
     pcap::pcap_retire(handle);
     session.telemetry.log_line("tunnel", "info", "tunnel stop requested");
-    if stop_running_tunnel(&session, running, STOP_JOIN_TIMEOUT) {
+    if stop_running_tunnel(&session, running, deadline.saturating_duration_since(Instant::now())) {
         Ok(())
     } else {
         Err(SessionError::illegal_state("Tunnel worker cleanup is pending"))

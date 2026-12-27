@@ -31,6 +31,7 @@ fn split_quic_sni_reselects_the_udp_group_without_moving_the_upstream_port() {
         let mut pinned = None;
         let mut buffer = [0u8; 2048];
         let mut source = None;
+        let start = Instant::now();
         for (i, piece) in COALESCED.as_chunks::<600>().0.iter().enumerate() {
             let message = encode_socks5_udp_packet(receiver.local_addr().unwrap(), piece);
             client.send_to(&message, relay.local_addr().unwrap()).unwrap();
@@ -39,6 +40,7 @@ fn split_quic_sni_reselects_the_udp_group_without_moving_the_upstream_port() {
                 &mut buffer,
                 &mut pinned,
                 UdpClientReceiveConfig {
+                    pending: &mut Default::default(),
                     running: Arc::new(AtomicBool::new(true)),
                     control_peer_ip: Ipv4Addr::LOCALHOST.into(),
                     requested_udp_source: client.local_addr().unwrap(),
@@ -72,10 +74,37 @@ fn split_quic_sni_reselects_the_udp_group_without_moving_the_upstream_port() {
         fallback.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         let entry = flows.values_mut().next().unwrap();
         entry.target_candidates.push(fallback.local_addr().unwrap());
-        assert!(try_advance_udp_preferred_target(&state, None, entry, Instant::now()).unwrap());
-        let (n, _) = fallback.recv_from(&mut buffer).unwrap();
+        assert!(try_advance_udp_preferred_target(&state, None, entry, start + UDP_FLOW_IDLE_TIMEOUT).unwrap());
+        let (n, first_sender) = fallback.recv_from(&mut buffer).unwrap();
+        assert_eq!(&buffer[..n], &COALESCED[..600]);
+        let (n, last_sender) = fallback.recv_from(&mut buffer).unwrap();
+        assert_eq!(first_sender, last_sender);
         assert_eq!(&buffer[..n], &COALESCED[600..]);
         assert_eq!(entry.route.group_index, usize::from(!expect_host));
+
+        let second = bind();
+        second.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        entry.target_candidates.push(second.local_addr().unwrap());
+        assert!(
+            try_advance_udp_preferred_target(
+                &state,
+                None,
+                entry,
+                start + UDP_FLOW_IDLE_TIMEOUT + Duration::from_secs(2)
+            )
+            .unwrap()
+        );
+        for part in COALESCED.chunks_exact(600) {
+            let (n, _) = second.recv_from(&mut buffer).unwrap();
+            assert_eq!(&buffer[..n], part);
+        }
+        let expired = bind();
+        expired.set_nonblocking(true).unwrap();
+        entry.target_candidates.push(expired.local_addr().unwrap());
+        assert!(
+            !try_advance_udp_preferred_target(&state, None, entry, Instant::now() + UDP_FLOW_IDLE_TIMEOUT * 2).unwrap()
+        );
+        assert_eq!(expired.recv_from(&mut buffer).unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
     }
 }
 
@@ -129,6 +158,7 @@ fn a_datagram_without_a_host_never_leaves_the_rule_server() {
                 &mut buffer,
                 &mut pinned,
                 UdpClientReceiveConfig {
+                    pending: &mut Default::default(),
                     running: Arc::new(AtomicBool::new(true)),
                     control_peer_ip: Ipv4Addr::LOCALHOST.into(),
                     requested_udp_source: client.local_addr().unwrap(),
@@ -184,4 +214,40 @@ fn a_different_host_does_not_move_an_active_flow_off_the_rule_server() {
     assert_eq!(routed_host(None, 120).as_deref(), Some("rule.example"));
     assert_eq!(routed_host(Some("main.example"), 240).as_deref(), Some("main.example"));
     assert_eq!(routed_host(None, 240), None);
+}
+
+#[test]
+fn a_new_host_reuses_the_socket_but_gets_its_own_response_tracking() {
+    let state = test_runtime_state(RuntimeConfig::default());
+    let receiver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let target = receiver.local_addr().unwrap();
+    let mut packet = UdpClientPacket {
+        sender: "127.0.0.1:53000".parse().unwrap(),
+        original_target: target,
+        payload: b"request",
+        host: Some("first.example".into()),
+        preserve_host_in_response: false,
+        cache_host: false,
+        host_is_authoritative: false,
+        quic_sni: None,
+    };
+    let running = Arc::new(AtomicBool::new(true));
+    let mut flows = HashMap::new();
+    let now = Instant::now();
+    assert!(ensure_udp_flow_selected(&state, None, &mut flows, 1, &packet, now, None, &running).unwrap());
+    let entry = flows.get_mut(&packet.flow_key()).unwrap();
+    let source = entry.upstream.local_addr().unwrap();
+    entry.answered = true;
+    entry.awaiting_response = false;
+    entry.session.observe_committed_datagram(COALESCED, true);
+    entry.session.observe_upstream_response(b"response");
+    assert!(entry.session.has_quic_response_context());
+    packet.host = Some("second.example".into());
+    assert!(ensure_udp_flow_selected(&state, None, &mut flows, 1, &packet, now, None, &running).unwrap());
+    let entry = flows.get_mut(&packet.flow_key()).unwrap();
+    assert_eq!(entry.upstream.local_addr().unwrap(), source);
+    assert!(!entry.session.has_quic_response_context());
+    assert!(!entry.answered);
+    super::super::upstream_send::send_udp_flow_payload(&state, entry, packet.payload, now, None).unwrap();
+    assert!(entry.awaiting_response);
 }

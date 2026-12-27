@@ -15,7 +15,7 @@ pub(super) fn send_udp_flow_payload(
     now: Instant,
     protect_path: Option<&str>,
 ) -> io::Result<()> {
-    send_udp_flow_payload_with_host(state, entry, payload, now, protect_path, None, None)
+    send_udp_flow_payload_with_host(state, entry, payload, now, protect_path, None, None).map(|_| ())
 }
 
 pub(super) fn send_udp_flow_payload_with_host(
@@ -26,13 +26,13 @@ pub(super) fn send_udp_flow_payload_with_host(
     protect_path: Option<&str>,
     hello: Option<&ripdpi_proxy_runtime_adapter::udp_desync::QuicClientHello>,
     packet_host: Option<&str>,
-) -> io::Result<()> {
+) -> io::Result<bool> {
     ensure_udp_flow_active(state, entry)?;
     entry.last_used = now;
     entry.payload.clear();
     entry.payload.extend_from_slice(payload);
     let progress = entry.session.observe_datagram_outbound(payload);
-    let context = entry.session.prepare_initial(payload, !entry.answered, hello);
+    let context = entry.session.prepare_initial(payload, !entry.answered, hello, now);
     entry.awaiting_response = !entry.answered && entry.session.feedback_is_eligible();
     let lua_host = packet_host
         .or_else(|| if payload.first().is_some_and(|byte| byte & 0xc0 == 0xc0) { None } else { entry.host.as_deref() });
@@ -65,7 +65,7 @@ pub(super) fn send_udp_flow_payload_with_host(
         }
         entry.awaiting_response =
             !entry.answered && entry.session.feedback_is_eligible() && outcome.real_writes_committed > 0;
-        return Ok(());
+        return Ok(outcome.real_writes_committed > 0);
     }
     let had_evolution_attempt = entry.evolution_attempt.is_some();
     let plan = state.plan_udp_flow_actions(
@@ -123,8 +123,9 @@ pub(super) fn send_udp_flow_payload_with_host(
         state.control.adaptive().discard_evolver_attempt(entry.evolution_attempt);
     }
     entry.remote_feedback.record_send(payload);
+    let sent = outcome.real_writes_committed > 0;
     state.record_udp_desync_execution_evidence(entry.attempt_token.as_ref(), entry.execution_family, outcome);
-    Ok(())
+    Ok(sent)
 }
 
 fn feedback_safe_actions(actions: &[UdpDesyncAction], payload: &[u8]) -> bool {

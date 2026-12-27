@@ -15,6 +15,19 @@ const SERIES_BUCKET_MS: u64 = 15_000;
 const MAX_RTT_MS: u64 = 60_000;
 const JITTER_DECAY: f64 = 15.0 / 16.0;
 
+#[derive(Clone, Copy)]
+struct Loss {
+    sum_milli: u128,
+    count: u64,
+}
+
+impl Loss {
+    fn percentage(value: f32) -> Self {
+        let percentage = if value.is_finite() { value.clamp(0.0, 100.0) } else { 0.0 };
+        Self { sum_milli: (percentage * 1000.0) as u128, count: 1 }
+    }
+}
+
 pub(crate) trait Clock: Send + Sync {
     fn monotonic_ms(&self) -> u64;
     fn unix_ms(&self) -> u64;
@@ -74,7 +87,7 @@ impl BucketWindow {
         Self { duration_ms, bucket_width_ms, max_buckets, buckets: VecDeque::with_capacity(max_buckets) }
     }
 
-    fn record(&mut self, monotonic_ms: u64, unix_ms: u64, sample: Option<QualitySample>, loss_pct: Option<f32>) {
+    fn record(&mut self, monotonic_ms: u64, unix_ms: u64, sample: Option<QualitySample>, loss: Option<Loss>) {
         self.expire(monotonic_ms);
         let bucket_start_ms = monotonic_ms - (monotonic_ms % self.bucket_width_ms);
         if self.buckets.back().is_none_or(|bucket| bucket.start_monotonic_ms != bucket_start_ms) {
@@ -88,8 +101,8 @@ impl BucketWindow {
         if let Some(sample) = sample {
             bucket.record_sample(sample);
         }
-        if let Some(loss_pct) = loss_pct {
-            bucket.record_loss(loss_pct);
+        if let Some(loss) = loss {
+            bucket.record_loss(loss);
         }
     }
 
@@ -112,7 +125,7 @@ impl BucketWindow {
         let mut histogram = new_histogram();
         let mut success = 0u64;
         let mut failure = 0u64;
-        let mut loss_sum_milli = 0i64;
+        let mut loss_sum_milli = 0u128;
         let mut loss_count = 0u64;
         let mut jitter = 0.0f64;
         let mut previous_rtt: Option<u64> = None;
@@ -134,7 +147,7 @@ impl BucketWindow {
         let total = success.saturating_add(failure);
         let connect_failure_loss = if total == 0 { 0.0 } else { (failure as f32 / total as f32) * 100.0 };
         let retransmit_loss =
-            if loss_count == 0 { 0.0 } else { (loss_sum_milli.max(0) as f64 / loss_count as f64 / 1000.0) as f32 };
+            if loss_count == 0 { 0.0 } else { (loss_sum_milli as f64 / loss_count as f64 / 1000.0) as f32 };
         let (p50, p95) = if histogram.is_empty() {
             (0, 0)
         } else {
@@ -160,7 +173,7 @@ struct QualityBucket {
     histogram: Histogram<u64>,
     success_count: u64,
     failure_count: u64,
-    loss_sum_milli: i64,
+    loss_sum_milli: u128,
     loss_count: u64,
     first_rtt_ms: Option<u64>,
     last_rtt_ms: Option<u64>,
@@ -203,14 +216,13 @@ impl QualityBucket {
             self.failure_count = self.failure_count.saturating_add(1);
         }
         if sample.loss_pct > 0.0 {
-            self.record_loss(sample.loss_pct);
+            self.record_loss(Loss::percentage(sample.loss_pct));
         }
     }
 
-    fn record_loss(&mut self, loss_pct: f32) {
-        let clamped = if loss_pct.is_finite() { loss_pct.clamp(0.0, 100.0) } else { 0.0 };
-        self.loss_sum_milli = self.loss_sum_milli.saturating_add((clamped * 1000.0) as i64);
-        self.loss_count = self.loss_count.saturating_add(1);
+    fn record_loss(&mut self, loss: Loss) {
+        self.loss_sum_milli = self.loss_sum_milli.saturating_add(loss.sum_milli);
+        self.loss_count = self.loss_count.saturating_add(loss.count);
     }
 }
 
@@ -234,11 +246,22 @@ impl QualityWindow {
     }
 
     pub fn record_loss(&self, loss_pct: f32) {
+        self.add_loss(Loss::percentage(loss_pct));
+    }
+
+    /// Weight the interval by its actual segment count. An idle poll has no samples.
+    pub fn record_segment_loss(&self, retransmits: u64, segments: u64) {
+        if segments != 0 {
+            self.add_loss(Loss { sum_milli: u128::from(retransmits.min(segments)) * 100_000, count: segments });
+        }
+    }
+
+    fn add_loss(&self, loss: Loss) {
         let monotonic_ms = self.clock.monotonic_ms();
         let unix_ms = self.clock.unix_ms();
         if let Ok(mut state) = self.state.lock() {
-            state.instant.record(monotonic_ms, unix_ms, None, Some(loss_pct));
-            state.series.record(monotonic_ms, unix_ms, None, Some(loss_pct));
+            state.instant.record(monotonic_ms, unix_ms, None, Some(loss));
+            state.series.record(monotonic_ms, unix_ms, None, Some(loss));
         }
     }
 
