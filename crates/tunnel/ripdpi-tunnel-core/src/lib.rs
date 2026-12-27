@@ -16,8 +16,7 @@ pub mod tunnel_api;
 #[cfg(not(target_os = "ios"))]
 pub use tunnel_api::{run_tunnel, run_tunnel_with_ready};
 pub mod uid_policy;
-#[cfg(feature = "trojan")]
-pub use tunnel_api::run_trojan_packet_tunnel;
+pub use tunnel_api::run_packet_tunnel_with_relay;
 
 pub use {
     classify::{IpClass, classify_ip_packet},

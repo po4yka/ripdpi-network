@@ -21,16 +21,9 @@ impl UdpSession {
         let proxy = match proxy {
             ProxyUpstream::Tcp(addr) => *addr,
             ProxyUpstream::Unix(path) => return Self::connect_unix(path, &auth, memory_budget).await,
-            #[cfg(feature = "trojan")]
-            ProxyUpstream::Trojan(config) => {
-                let stream = ripdpi_trojan::TrojanClient::connect_udp_associate(config)
-                    .await
-                    .map_err(crate::session::trojan::error)?;
-                return Ok(Self::new(
-                    Transport::Trojan(crate::session::trojan::DatagramStream::new(stream)),
-                    memory_budget,
-                    None,
-                ));
+            ProxyUpstream::Relay(config) => {
+                let stream = config.connect_udp().await?;
+                return Ok(Self::new(Transport::Relay(stream), memory_budget, None));
             }
         };
         let mut ctrl = control(proxy, &auth, protect_path).await?;

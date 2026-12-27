@@ -65,7 +65,7 @@ impl TcpSession {
     }
 
     /// Construct a session that will emit `TcpConnectObservation`s into
-    /// `stats` for SOCKS5 CONNECT replies or Trojan TLS connection attempts.
+    /// `stats` for SOCKS5 CONNECT replies or relay connection attempts.
     ///
     /// For SOCKS5, `protect_path` is threaded to the outbound proxy socket so the
     /// production data-plane path protects it before `connect` — see
@@ -93,14 +93,13 @@ impl TcpSession {
 
     /// Run the session to completion.
     ///
-    /// - Establishes a SOCKS5 connection to `target` or a TLS stream to the Trojan server.
-    /// - For Trojan, the first write or the header timer sends the target request.
+    /// - Establishes a SOCKS5 connection to `target` or a stream through the selected relay.
     /// - Bidirectionally splices `local` ↔ proxy until EOF on both sides or
     ///   until `cancel` is signalled (in which case the function returns `Ok(())`).
     ///
     /// # Socket protection
     ///
-    /// Trojan uses the client socket protection policy. For SOCKS5, the socket is protected via
+    /// The relay owns its socket protection policy. For SOCKS5, the socket is protected via
     /// [`protect::prepare`], and only *then* connected — honoring the
     /// `VpnService.protect()` invariant. The tunnel→proxy hop is loopback by
     /// default (a no-op for protect), but a non-loopback proxy address is a
@@ -131,19 +130,18 @@ impl TcpSession {
                 .await
             }
             ProxyUpstream::Unix(path) => self.run_with_connector(local, cancel, || UnixStream::connect(path)).await,
-            #[cfg(feature = "trojan")]
-            ProxyUpstream::Trojan(config) => {
-                let (target, port) = super::trojan::target(&self.target)?;
+            ProxyUpstream::Relay(config) => {
+                let TargetAddr::Ip(target) = &self.target else { return Err(io::ErrorKind::InvalidInput.into()) };
                 let started = Instant::now();
-                let connect = ripdpi_trojan::TrojanClient::connect_tcp(config, &target, port, &[]);
+                let connect = config.connect_tcp(*target);
                 let result = tokio::select! {
                     biased;
                     _ = cancel.cancelled() => return Ok(()),
                     result = tokio::time::timeout(self.connect_timeout, connect) => {
-                        result.map_err(|_| timed_out("Trojan connect")).and_then(|result| result.map_err(super::trojan::error))
+                        result.unwrap_or_else(|_| Err(timed_out("relay connect")))
                     }
                 };
-                // Trojan does not acknowledge the target. This measures the TLS connection only.
+                // A relay connection need not acknowledge the final target.
                 self.observe_connect(started, result.is_ok());
                 self.relay(local, cancel, &mut result?).await
             }
@@ -1074,6 +1072,41 @@ mod tests {
         drop(peer);
         let _ = join.await.expect("join echo splice");
         server.join().expect("join echo server");
+    }
+
+    #[tokio::test]
+    async fn relay_timeout_reports_one_failure_but_stop_reports_none() {
+        // This listener leaves TLS pending until the session deadline.
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let config = ripdpi_trojan::TrojanClientConfig {
+            server_host: Ipv4Addr::LOCALHOST.to_string(),
+            server_port: listener.local_addr().unwrap().port(),
+            server_name: "localhost".into(),
+            password: "test".into(),
+            tls_fingerprint_profile: "chrome_stable".into(),
+            root_certificate_pem: None,
+            socket_protection: ripdpi_native_protect::SocketProtectionPolicy::Inactive,
+            outbound_bind_ip: None,
+        };
+        let stats = Arc::new(Stats::new());
+        let (send, observations) = std::sync::mpsc::channel();
+        stats.callbacks.set_quality_observer(Arc::new(move |obs| send.send(obs.succeeded).unwrap()));
+        let session = TcpSession::with_stats(
+            ProxyUpstream::Relay(Arc::new(config)),
+            Auth::NoAuth,
+            TargetAddr::Ip("192.0.2.7:443".parse().unwrap()),
+            None,
+            Duration::from_millis(50),
+            Duration::from_secs(1),
+            stats,
+        );
+        let (mut local, _peer) = duplex(128);
+        let error = session.run(&mut local, CancellationToken::new()).await.unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        let stop = CancellationToken::new();
+        stop.cancel();
+        session.run(&mut local, stop).await.unwrap();
+        assert_eq!(observations.try_iter().collect::<Vec<_>>(), [false]);
     }
 
     #[tokio::test]

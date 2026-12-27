@@ -3,8 +3,6 @@ pub mod socks5;
 pub mod tcp;
 #[cfg(test)]
 pub(crate) mod test_socket;
-#[cfg(feature = "trojan")]
-mod trojan;
 pub mod udp;
 
 pub use socks5::{Auth, TargetAddr};
@@ -27,12 +25,11 @@ pub(crate) enum UdpSetupError {
     RelayMismatch,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub enum ProxyUpstream {
     Tcp(SocketAddr),
     Unix(PathBuf),
-    #[cfg(feature = "trojan")]
-    Trojan(std::sync::Arc<ripdpi_trojan::TrojanClientConfig>),
+    Relay(std::sync::Arc<dyn ripdpi_packet_io::relay::PacketRelay>),
 }
 
 impl ProxyUpstream {
@@ -54,8 +51,7 @@ impl std::fmt::Debug for ProxyUpstream {
         match self {
             Self::Tcp(addr) => write!(f, "Tcp({addr})"),
             Self::Unix(_) => f.write_str("Unix(..)"),
-            #[cfg(feature = "trojan")]
-            Self::Trojan(_) => f.write_str("Trojan(..)"),
+            Self::Relay(_) => f.write_str("Relay(..)"),
         }
     }
 }

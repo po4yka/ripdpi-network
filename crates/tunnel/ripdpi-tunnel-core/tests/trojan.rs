@@ -1,5 +1,4 @@
 //! The packet engine must carry application traffic through the selected Trojan TLS connection.
-#![cfg(feature = "trojan")]
 
 mod support;
 
@@ -12,7 +11,7 @@ use local_network_fixture::TrojanLoopback;
 use ripdpi_native_protect::SocketProtectionPolicy;
 use ripdpi_packet_io::{PacketIo, PacketPipe};
 use ripdpi_trojan::TrojanClientConfig;
-use ripdpi_tunnel_core::{Stats, UdpFailure, run_trojan_packet_tunnel};
+use ripdpi_tunnel_core::{Stats, UdpFailure, run_packet_tunnel_with_relay};
 use rustls::pki_types::PrivatePkcs8KeyDer;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -53,7 +52,7 @@ async fn exercise(trojan: TrojanClientConfig, stats: Arc<Stats>, exchange: impl 
     let (host, peer) = PacketPipe::pair(1500, 16).unwrap();
     let cancel = CancellationToken::new();
     let (ready, started) = tokio::sync::oneshot::channel();
-    let engine = run_trojan_packet_tunnel(config, peer, cancel.clone(), stats, trojan, || {
+    let engine = run_packet_tunnel_with_relay(config, peer, cancel.clone(), stats, trojan, || {
         ready.send(()).unwrap();
     });
     let driver = async {
@@ -240,11 +239,15 @@ async fn refuses_a_different_server_route_or_mixed_authentication_before_ready()
     socks.password = Some("other".into());
     for (config, client) in [(route, invalid_name), (mismatched, loopback(&server)), (mixed, loopback(&server))] {
         let (_host, peer) = PacketPipe::pair(1500, 1).unwrap();
-        let result =
-            run_trojan_packet_tunnel(config, peer, CancellationToken::new(), Arc::new(Stats::new()), client, || {
-                panic!("invalid route became ready")
-            })
-            .await;
+        let result = run_packet_tunnel_with_relay(
+            config,
+            peer,
+            CancellationToken::new(),
+            Arc::new(Stats::new()),
+            client,
+            || panic!("invalid route became ready"),
+        )
+        .await;
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidInput);
     }
 }

@@ -7,6 +7,7 @@ use tokio_util::sync::CancellationToken;
 
 pub mod device;
 mod pipe;
+pub mod relay;
 pub use pipe::PacketPipe;
 
 pub trait PacketIo: Send + Sync {

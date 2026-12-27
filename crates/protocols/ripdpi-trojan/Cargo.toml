@@ -4,7 +4,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+packet-relay = ["dep:ripdpi-packet-io", "dep:tokio-util", "tokio/macros"]
+
 [dependencies]
+ripdpi-packet-io = { workspace = true, optional = true }
+tokio-util = { workspace = true, features = ["rt"], optional = true }
 tokio = { workspace = true, features = ["io-util", "net", "time"] }
 ripdpi-native-protect = { workspace = true }
 sha2 = { workspace = true }
