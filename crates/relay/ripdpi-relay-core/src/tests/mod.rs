@@ -1499,6 +1499,17 @@ fn confirm_good_observation_is_limited_to_catalog_validated_classic_reality() {
 }
 
 #[tokio::test]
+async fn invalid_listener_is_rejected_before_masque_initialization() {
+    let mut config = sample_config("masque");
+    config.common.local_socks_host = "0.0.0.0".into();
+    let RelayBackendConfig::Masque(masque) = &mut config.backend else { unreachable!() };
+    masque.url = "invalid".into();
+    let error = RelayRuntime::new(config).run().await.unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    assert!(error.to_string().contains("loopback"));
+}
+
+#[tokio::test]
 async fn relay_runtime_run_is_a_no_op_when_stop_was_requested_before_run() {
     let runtime = RelayRuntime::new(sample_config("vless_reality"));
     let ready_fired = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));

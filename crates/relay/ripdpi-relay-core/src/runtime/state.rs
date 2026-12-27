@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::io;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use arc_swap::ArcSwapOption;
@@ -83,9 +83,11 @@ impl Drop for ActiveSessionGuard {
     }
 }
 
+const RUNNING: u8 = 1;
+const STOP_REQUESTED: u8 = 2;
+
 pub(super) struct RuntimeState {
-    stop_requested: AtomicBool,
-    running: AtomicBool,
+    lifecycle: AtomicU8,
     active_sessions: Arc<AtomicU64>,
     total_sessions: AtomicU64,
     next_attempt_id: AtomicU64,
@@ -114,8 +116,7 @@ pub(super) struct RuntimeState {
 impl RuntimeState {
     pub(super) fn new() -> Self {
         Self {
-            stop_requested: AtomicBool::new(false),
-            running: AtomicBool::new(false),
+            lifecycle: AtomicU8::new(0),
             active_sessions: Arc::new(AtomicU64::new(0)),
             total_sessions: AtomicU64::new(0),
             next_attempt_id: AtomicU64::new(1),
@@ -141,14 +142,14 @@ impl RuntimeState {
     }
 
     pub(super) fn request_stop(&self) {
-        self.stop_requested.store(true, Ordering::SeqCst);
+        self.lifecycle.fetch_or(STOP_REQUESTED, Ordering::SeqCst);
         // Wake every in-flight session so it unwinds instead of leaking its
         // upstream connection until the runtime is dropped.
         self.shutdown_token.cancel();
     }
 
     pub(super) fn stop_requested(&self) -> bool {
-        self.stop_requested.load(Ordering::SeqCst)
+        self.lifecycle.load(Ordering::SeqCst) & STOP_REQUESTED != 0
     }
 
     /// A child of the runtime-level shutdown token, handed to each spawned
@@ -189,16 +190,27 @@ impl RuntimeState {
         }
     }
 
-    pub(super) fn mark_running(&self) {
-        self.running.store(true, Ordering::SeqCst);
+    /// The stop bit and admission share one atomic transition. Never hold a
+    /// lock across a readiness observer, which can call stop synchronously.
+    pub(super) fn mark_running(&self) -> bool {
+        self.lifecycle.compare_exchange(0, RUNNING, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+    }
+
+    /// Cancel-safe when the supplied startup step can be dropped.
+    pub(super) async fn startup_step<T>(&self, step: impl Future<Output = io::Result<T>>) -> io::Result<Option<T>> {
+        tokio::select! {
+            biased;
+            _ = self.shutdown_token.cancelled() => Ok(None),
+            result = step => result.map(Some),
+        }
     }
 
     pub(super) fn mark_stopped(&self) {
-        self.running.store(false, Ordering::SeqCst);
+        self.lifecycle.fetch_and(!RUNNING, Ordering::SeqCst);
     }
 
     pub(super) fn is_running(&self) -> bool {
-        self.running.load(Ordering::SeqCst)
+        self.lifecycle.load(Ordering::SeqCst) & RUNNING != 0
     }
 
     pub(super) fn start_session(&self) -> ActiveSessionGuard {
@@ -537,7 +549,29 @@ mod tests {
         assert_eq!(second_count.load(Ordering::Relaxed), 1, "second observer must fire");
     }
 
-    /// Smoke: readiness observer is invoked when `notify_ready` is called.
+    #[test]
+    fn stop_wins_between_bind_and_admission() {
+        let state = RuntimeState::new();
+        state.request_stop();
+        assert!(!state.mark_running());
+        assert!(!state.is_running());
+    }
+
+    #[tokio::test]
+    async fn stop_cancels_an_in_progress_startup_step() {
+        let state = RuntimeState::new();
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        let mut step = std::pin::pin!(state.startup_step(async {
+            rx.await.unwrap();
+            Ok(())
+        }));
+        assert!(std::future::poll_fn(|cx| std::task::Poll::Ready(step.as_mut().poll(cx))).await.is_pending());
+        state.request_stop();
+        assert!(step.await.unwrap().is_none());
+        assert!(tx.is_closed());
+        assert!(!state.mark_running());
+    }
+
     #[test]
     fn readiness_observer_fires_on_notify() {
         let state = RuntimeState::new();

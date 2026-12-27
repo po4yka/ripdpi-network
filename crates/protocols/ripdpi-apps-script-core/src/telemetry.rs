@@ -182,7 +182,11 @@ impl RelayTelemetryState {
     }
 
     fn set_state(&self, state: &str, health: &str) {
-        *self.state.lock().expect("state telemetry mutex") = state.to_string();
+        let mut current = self.state.lock().expect("state telemetry mutex");
+        if *current == "stopped" || (*current == "stopping" && state != "stopped") {
+            return;
+        }
+        *current = state.to_string();
         *self.health.lock().expect("health telemetry mutex") = health.to_string();
     }
 }

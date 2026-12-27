@@ -64,6 +64,9 @@ impl MonitorSession {
             let mut active_session_id =
                 self.active_session_id.lock().map_err(|_| "monitor session id poisoned".to_string())?;
             let mut scan_control = self.scan_control.lock().map_err(|_| "monitor scan control poisoned".to_string())?;
+            if scan_control.destroyed {
+                return Err("diagnostics session destroyed".to_string());
+            }
             if scan_control.start_in_progress {
                 return Err("diagnostics scan already running".to_string());
             }
@@ -79,6 +82,7 @@ impl MonitorSession {
                 checkpoint_report_delivered: false,
                 terminal_report_delivered: false,
                 start_in_progress: true,
+                destroyed: false,
             };
             start_guard.mark_admitted(&self.scan_control);
             // Ordering: the scan-control admission barrier serializes reset before cancellation publication.
@@ -101,6 +105,11 @@ impl MonitorSession {
             native_log_level,
         );
         let mut worker_guard = self.worker.lock().map_err(|_| "monitor worker poisoned".to_string())?;
+        // The platform callback can re-enter destroy. Keep the worker slot locked
+        // from this check through publication so teardown cannot miss a new worker.
+        if self.scan_control.lock().map_err(|_| "monitor scan control poisoned".to_string())?.destroyed {
+            return Err("diagnostics session destroyed".to_string());
+        }
         let worker = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             spawn_worker(self.shared.clone(), self.cancel.clone(), session_id, domain_request, worker_config)
         }))
