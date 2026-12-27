@@ -35,7 +35,7 @@ jobs:
       - run: rustup target add x86_64-pc-windows-gnu
       - run: cargo check --manifest-path vendor/sysinfo/Cargo.toml --locked --target x86_64-pc-windows-gnu
   ios:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
