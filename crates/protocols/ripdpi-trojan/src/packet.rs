@@ -9,9 +9,7 @@ use ripdpi_packet_io::relay::{PacketDatagrams, PacketRelay, RelayFuture, RelaySt
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 
-use super::{
-    MAX_UDP_PAYLOAD, TrojanAddr, TrojanClient, TrojanClientConfig, TrojanError, TrojanUdpReader, encode_udp_packet,
-};
+use super::{MAX_UDP_PAYLOAD, TrojanAddr, TrojanClientConfig, TrojanError, TrojanUdpReader, encode_udp_packet};
 
 fn target(address: SocketAddr) -> TrojanAddr {
     match address.ip() {
@@ -41,7 +39,7 @@ impl PacketRelay for TrojanClientConfig {
     fn connect_tcp(&self, address: SocketAddr) -> RelayFuture<'_, Box<dyn RelayStream>> {
         Box::pin(async move {
             self.server()?;
-            let stream = TrojanClient::connect_tcp(self, &target(address), address.port(), &[]).await.map_err(error)?;
+            let stream = self.open_tcp(&target(address), address.port(), &[]).await.map_err(error)?;
             Ok(Box::new(stream) as Box<dyn RelayStream>)
         })
     }
@@ -51,7 +49,7 @@ impl PacketRelay for TrojanClientConfig {
     fn connect_udp(&self) -> RelayFuture<'_, Box<dyn PacketDatagrams>> {
         Box::pin(async move {
             self.server()?;
-            let stream = TrojanClient::connect_udp_associate(self).await.map_err(error)?;
+            let stream = self.open_udp().await.map_err(error)?;
             Ok(Box::new(DatagramStream::new(stream)) as Box<dyn PacketDatagrams>)
         })
     }

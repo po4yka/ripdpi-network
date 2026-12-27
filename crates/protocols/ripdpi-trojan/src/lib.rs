@@ -264,6 +264,28 @@ impl TrojanClientConfig {
         ripdpi_tls_profiles::normalize_server_name(&self.server_name)
             .map_err(|error| TrojanError::TlsConfig(error.to_string()))
     }
+
+    /// # Cancel safety:
+    /// cancel-safe: dropping the future closes the pending socket and TLS stream.
+    async fn open_tcp(
+        &self,
+        target_addr: &TrojanAddr,
+        target_port: u16,
+        first_payload: &[u8],
+    ) -> Result<TrojanStream<SslStream<TcpStream>>, TrojanError> {
+        let tcp = connect_server_tcp(self).await?;
+        connect_stream_over(self, tcp, target_addr, target_port, first_payload).await
+    }
+
+    /// # Cancel safety:
+    /// cancel-safe: dropping the future closes the pending socket and TLS stream.
+    async fn open_udp(&self) -> Result<TrojanStream<SslStream<TcpStream>>, TrojanError> {
+        let tcp = connect_server_tcp(self).await?;
+        let stream = tls_connect(self, tcp).await?;
+        let header =
+            build_request(&self.password, TrojanCommand::UdpAssociate, &TrojanAddr::Ipv4(Ipv4Addr::UNSPECIFIED), 0)?;
+        Ok(TrojanStream::with_deferred_header(stream, header))
+    }
 }
 
 impl std::fmt::Debug for TrojanClientConfig {
@@ -282,9 +304,8 @@ impl std::fmt::Debug for TrojanClientConfig {
     }
 }
 
-/// # Cancel safety
-///
-/// cancel-safe: the future owns the socket being connected; dropping it closes it.
+/// # Cancel safety:
+/// cancel-safe: dropping the future closes the pending socket.
 async fn connect_server_tcp(config: &TrojanClientConfig) -> io::Result<TcpStream> {
     let addrs = config.socket_protection.resolve_host(&config.server_host, config.server_port).await?;
     connect_first_reachable(addrs, config.outbound_bind_ip, &config.socket_protection).await
@@ -390,22 +411,19 @@ fn protect_outbound_socket<T: AsRawFd>(
 }
 
 impl TrojanClient {
-    /// # Cancel safety
-    ///
-    /// cancel-safe: the future owns the connection; dropping it closes it.
+    /// # Cancel safety:
+    /// cancel-safe: dropping the future closes the connection.
     pub async fn connect_tcp(
         config: &TrojanClientConfig,
         target_addr: &TrojanAddr,
         target_port: u16,
         first_payload: &[u8],
     ) -> Result<TrojanStream<SslStream<TcpStream>>, TrojanError> {
-        let tcp = connect_server_tcp(config).await?;
-        connect_stream_over(config, tcp, target_addr, target_port, first_payload).await
+        config.open_tcp(target_addr, target_port, first_payload).await
     }
 
-    /// # Cancel safety
-    ///
-    /// cancel-safe: the future owns the connection; dropping it closes it.
+    /// # Cancel safety:
+    /// NOT cancel-safe: discard a borrowed transport after a partial TLS handshake or first write.
     pub async fn connect_tcp_over<S>(
         config: &TrojanClientConfig,
         transport: S,
@@ -419,17 +437,12 @@ impl TrojanClient {
         connect_stream_over(config, transport, target_addr, target_port, first_payload).await
     }
 
-    /// # Cancel safety
-    ///
-    /// cancel-safe: the future owns the connection; dropping it closes it.
+    /// # Cancel safety:
+    /// cancel-safe: dropping the future closes the connection.
     pub async fn connect_udp_associate(
         config: &TrojanClientConfig,
     ) -> Result<TrojanStream<SslStream<TcpStream>>, TrojanError> {
-        let tcp = connect_server_tcp(config).await?;
-        let stream = tls_connect(config, tcp).await?;
-        let header =
-            build_request(&config.password, TrojanCommand::UdpAssociate, &TrojanAddr::Ipv4(Ipv4Addr::UNSPECIFIED), 0)?;
-        Ok(TrojanStream::with_deferred_header(stream, header))
+        config.open_udp().await
     }
 
     pub async fn write_request<S>(
