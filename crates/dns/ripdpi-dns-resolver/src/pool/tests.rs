@@ -23,6 +23,79 @@ fn google_doh_endpoint() -> EncryptedDnsEndpoint {
     }
 }
 
+#[test]
+fn public_doh_labels_do_not_expose_private_routes_or_merge_health_keys() {
+    let endpoint = |path: &str| EncryptedDnsEndpoint {
+        doh_url: Some(format!("https://user:pass@dns.google/{path}?token=private-query#fragment")),
+        ..google_doh_endpoint()
+    };
+    let pool = ResolverPoolBuilder::new()
+        .add_endpoint(endpoint("path-one"), EncryptedDnsTransport::Direct)
+        .add_endpoint(endpoint("path-two"), EncryptedDnsTransport::Direct)
+        .build()
+        .unwrap();
+    assert_eq!(pool.inner.labels, ["https://dns.google", "https://dns.google"]);
+    assert_ne!(pool.inner.keys[0], pool.inner.keys[1]);
+    assert_eq!(crate::endpoints::metric_resolver_id(pool.inner.resolvers[0].endpoint()), "custom");
+    assert_eq!(crate::endpoints::metric_resolver_id(&google_doh_endpoint()), "google");
+}
+
+#[tokio::test]
+async fn doh_request_and_error_do_not_publish_the_private_url() {
+    use metrics::{Counter, Gauge, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit};
+    use std::io::Write;
+
+    #[derive(Default)]
+    struct Capture(std::sync::Mutex<Vec<Key>>);
+
+    impl Recorder for Capture {
+        fn describe_counter(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+        fn describe_gauge(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+        fn describe_histogram(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+        fn register_counter(&self, _: &Key, _: &Metadata<'_>) -> Counter {
+            Counter::noop()
+        }
+        fn register_gauge(&self, _: &Key, _: &Metadata<'_>) -> Gauge {
+            Gauge::noop()
+        }
+        fn register_histogram(&self, key: &Key, _: &Metadata<'_>) -> Histogram {
+            if key.name() == "ripdpi_dns_resolution_duration_seconds" {
+                self.0.lock().unwrap().push(key.clone());
+            }
+            Histogram::noop()
+        }
+    }
+    let capture = Capture::default();
+    let _guard = metrics::set_default_local_recorder(&capture);
+    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let endpoint = EncryptedDnsEndpoint {
+        host: "localhost".into(),
+        bootstrap_ips: vec![Ipv4Addr::LOCALHOST.into()],
+        doh_url: Some(format!("http://127.0.0.1:{port}/private-path?token=private-query")),
+        ..google_doh_endpoint()
+    };
+    let resolver = EncryptedDnsResolver::new(endpoint, EncryptedDnsTransport::Direct).unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let (request, mut body) = crate::tests::read_http_request(&mut stream);
+        assert_eq!(request, "POST /private-path?token=private-query HTTP/1.1");
+        body[2] |= 0x80;
+        write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
+        stream.write_all(&body).unwrap();
+    });
+    let query = crate::transport::build_dns_query("test.example", hickory_proto::rr::RecordType::A).unwrap();
+    let result = resolver.exchange_with_metadata(&query).await.unwrap();
+    server.join().unwrap();
+    assert_eq!(result.endpoint_label, format!("http://127.0.0.1:{port}"));
+    let error = resolver.exchange_with_metadata(&query).await.unwrap_err().to_string();
+    assert!(!error.contains("private-path") && !error.contains("private-query"), "{error}");
+    let keys = capture.0.lock().unwrap();
+    assert_eq!(keys.len(), 1);
+    let labels = keys[0].labels().map(|label| (label.key(), label.value())).collect::<Vec<_>>();
+    assert_eq!(labels, [("resolver_id", "custom"), ("protocol", "doh")]);
+}
+
 fn cloudflare_doh_endpoint() -> EncryptedDnsEndpoint {
     EncryptedDnsEndpoint {
         protocol: EncryptedDnsProtocol::Doh,
@@ -290,6 +363,24 @@ async fn doq_connect_failure_demotes_only_that_resolver_until_ttl_expires() {
 
     expire_doq_demotion(&pool, 1);
     assert!(pool.try_order().contains(&1), "an expired demotion no longer filters");
+}
+
+#[tokio::test(start_paused = true)]
+async fn doq_local_dial_error_stays_local_during_and_after_backoff() {
+    // Quinn rejects the unspecified peer synchronously before any network attempt.
+    let endpoint =
+        EncryptedDnsEndpoint { bootstrap_ips: vec![Ipv4Addr::UNSPECIFIED.into()], ..doq_endpoint("localhost") };
+    let pool = ResolverPoolBuilder::new().add_endpoint(endpoint, EncryptedDnsTransport::Direct).build().unwrap();
+    for domain in ["first.test", "second.test", "after.test"] {
+        let query = crate::transport::build_dns_query(domain, hickory_proto::rr::RecordType::A).unwrap();
+        let error = pool.exchange(&query).await.unwrap_err();
+        assert!(matches!(error, EncryptedDnsError::Doq { kind: crate::DoqErrorKind::Setup, .. }), "{error:?}");
+        assert_eq!(pool.try_order(), vec![0]);
+        assert_eq!(pool.health_registry().observation_count_in_scope(pool.network_scope(), &pool.inner.keys[0]), 0);
+        if domain == "second.test" {
+            tokio::time::advance(Duration::from_secs(3)).await;
+        }
+    }
 }
 
 #[tokio::test]

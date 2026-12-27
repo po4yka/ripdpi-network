@@ -59,7 +59,7 @@ pub(in crate::resolver) struct DoqState {
     pub(in crate::resolver) runtime: tokio::runtime::Id,
     pub(in crate::resolver) endpoint: quinn::Endpoint,
     pub(in crate::resolver) connection: Option<quinn::Connection>,
-    pub(in crate::resolver) connect_failed_at: Option<tokio::time::Instant>,
+    pub(in crate::resolver) connect_failure: Option<(tokio::time::Instant, EncryptedDnsError)>,
 }
 
 /// A DNSCrypt certificate and its fetch time as (monotonic, Unix seconds).

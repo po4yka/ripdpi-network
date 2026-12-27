@@ -14,9 +14,13 @@ The proxy and target must be non-colluding. A same-operator proxy and target pai
 
 ## Design notes
 
+DoH requests use the configured path and query. Public endpoint labels contain only the scheme and authority without credentials. Metrics identify built-in resolvers by catalog ID and group all other endpoints under `custom`. The pool keeps its private route keys separate.
+
+The DoH pipeline measures each response TTL from receipt. A zero TTL is valid only for the original transaction. Cache hits return the remaining TTL in the metadata and the DNS records. A record that expires during a batch cannot supply an address.
+
 `resolver/doq/mod.rs` owns the DoQ endpoint state and its construction:
 
-- `DoqState` holds a DoQ endpoint and its cached connection. quinn spawns the endpoint and connection drivers on the runtime that built them, so they work only while that runtime runs. `connect_failed_at` records when the last connect over every bootstrap IP failed; queries inside the backoff window fail fast instead of each one running the whole connect loop again.
+- `DoqState` holds a DoQ endpoint and its cached connection. quinn spawns the endpoint and connection drivers on the runtime that built them, so they work only while that runtime runs. `connect_failure` stores the time and cause when every bootstrap address fails. Queries in the backoff window return the same error. A local setup error does not lower endpoint health or remove the endpoint from the pool.
 - `build_doq_endpoint_for_endpoint` must run inside a Tokio runtime: quinn registers the socket and spawns the endpoint driver on it.
 - RFC 9250 section 5.4: DoQ queries carry no EDNS(0) padding, so the endpoint pads at the QUIC level to hide the length of the queried name.
 - RFC 9250 section 4.3.3: a DoQ server must not open streams, and one response is at most a 2-byte length plus 65,535 bytes (`DOQ_STREAM_RECEIVE_WINDOW`). The endpoint allows zero peer streams and sets the stream and connection receive windows from that size. The quinn defaults (100 + 100 peer streams, 1.25 MB for each stream, no connection limit) would let a server keep hundreds of megabytes in this process.

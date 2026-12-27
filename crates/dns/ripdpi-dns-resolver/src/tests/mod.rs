@@ -167,7 +167,7 @@ fn build_empty_response(query: &[u8]) -> Vec<u8> {
     response.to_vec().expect("response serializes")
 }
 
-fn build_response_with_record(query: &[u8], ttl_secs: u32) -> Vec<u8> {
+pub(crate) fn build_response_with_record(query: &[u8], ttl_secs: u32) -> Vec<u8> {
     let request = Message::from_vec(query).expect("query parses");
     let mut response = Message::response(request.metadata.id, OpCode::Query);
     response.metadata.recursion_desired = request.metadata.recursion_desired;
@@ -297,7 +297,8 @@ async fn exchange_with_metadata_reports_endpoint_and_latency() {
     .expect("resolver builds");
 
     let success = resolver.exchange_with_metadata(&query).await.expect("exchange metadata");
-    assert_eq!(success.endpoint_label, format!("https://fixture.test:{port}/dns-query"));
+    assert_eq!(success.endpoint_label, format!("https://fixture.test:{port}"));
+    assert_eq!(resolver.endpoint().doh_url, Some(format!("https://fixture.test:{port}/dns-query")));
     assert!(success.latency_ms <= 4_000);
     assert_eq!(extract_ip_answers(&success.response_bytes).expect("answers"), vec!["198.18.0.42".to_string()]);
     server.join().expect("server joins");

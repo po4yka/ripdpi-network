@@ -133,7 +133,14 @@ fn build_resolvers(
             network_scope.clone(),
         )?;
         let label = resolver.endpoint_label();
-        keys.push(format!("{}|{label}", protocol_name(resolver.endpoint().protocol)));
+        // A private path can select a different resolver on the same public origin.
+        let endpoint = resolver.endpoint();
+        let identity = if endpoint.protocol == EncryptedDnsProtocol::Doh {
+            endpoint.doh_url.as_deref().unwrap_or(&label)
+        } else {
+            &label
+        };
+        keys.push(format!("{}|{identity}", protocol_name(endpoint.protocol)));
         labels.push(label);
         resolvers.push(resolver);
     }

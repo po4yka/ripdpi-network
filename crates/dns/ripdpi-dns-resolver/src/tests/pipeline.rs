@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 enum DohFixtureResponse {
     Dns(Vec<u8>),
     HttpError,
+    DelayedHttpError(Duration),
 }
 
 impl From<Vec<u8>> for DohFixtureResponse {
@@ -56,6 +57,9 @@ where
             observed_count.fetch_add(1, Ordering::Relaxed);
 
             let response = response.into();
+            if let DohFixtureResponse::DelayedHttpError(delay) = &response {
+                thread::sleep(*delay);
+            }
             let (response_head, response_body) = match response {
                 DohFixtureResponse::Dns(mut response_body) => {
                     // The client randomizes the transaction ID; a reply must echo it.
@@ -68,7 +72,7 @@ where
                         response_body,
                     )
                 }
-                DohFixtureResponse::HttpError => (
+                DohFixtureResponse::HttpError | DohFixtureResponse::DelayedHttpError(_) => (
                     "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
                     Vec::new(),
                 ),
@@ -394,4 +398,45 @@ fn doh_pipeline_refreshes_after_ttl_expiry() {
 
     assert_eq!(query_count.load(Ordering::Relaxed), 10, "expired cache should trigger a full refresh");
     server.join().expect("server joins");
+}
+
+fn delayed_optional_record_fixture() -> (DohResolverPipeline, thread::JoinHandle<()>) {
+    let types = [RecordType::A, RecordType::AAAA, RecordType::CNAME, RecordType::HTTPS, RecordType::SVCB];
+    let responses = vec![
+        DohFixtureResponse::Dns(build_response_with_record(&build_query_for_type("fixture.test", RecordType::A), 1)),
+        DohFixtureResponse::Dns(build_response_with_record(
+            &build_query_for_type("fixture.test", RecordType::AAAA),
+            120,
+        )),
+        DohFixtureResponse::DelayedHttpError(Duration::from_millis(1050)),
+        DohFixtureResponse::HttpError,
+        DohFixtureResponse::HttpError,
+    ];
+    let (port, certificate, _, server) = spawn_batched_doh_fixture("fixture.test.", &types, responses);
+    (pipeline_with_fixture(fixture_endpoint(port, "primary"), fixture_endpoint(port, "secondary"), certificate), server)
+}
+
+fn assert_only_unexpired_address(lookup: &DohBatchLookup) {
+    assert_eq!(lookup.resolver_role, DohResolverRole::Primary);
+    let candidates = doh_ip_answer_candidates(lookup);
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0].ip, "2001:db8::10");
+    let remaining = candidates[0].ttl_secs.unwrap();
+    assert!((1..120).contains(&remaining));
+    assert_eq!(lookup.cache_ttl_secs, Some(remaining));
+    assert_eq!(Message::from_vec(&lookup.records[0].response_bytes).unwrap().answers[0].ttl, remaining);
+}
+
+#[test]
+fn blocking_pipeline_excludes_address_that_expired_during_optional_lookups() {
+    let (pipeline, server) = delayed_optional_record_fixture();
+    assert_only_unexpired_address(&pipeline.resolve_blocking("fixture.test").unwrap());
+    server.join().unwrap();
+}
+
+#[tokio::test]
+async fn async_pipeline_excludes_address_that_expired_during_optional_lookups() {
+    let (pipeline, server) = delayed_optional_record_fixture();
+    assert_only_unexpired_address(&pipeline.resolve("fixture.test").await.unwrap());
+    server.join().unwrap();
 }

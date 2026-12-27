@@ -31,6 +31,9 @@ impl ResolverPool {
     /// Records a failed attempt with its real elapsed time. A DoQ resolver that failed to
     /// reach the server is demoted for `DOQ_DEMOTION_TTL`.
     pub(super) fn record_failure(&self, idx: usize, error: &EncryptedDnsError, latency_ms: u64) {
+        if matches!(error, EncryptedDnsError::Doq { kind: DoqErrorKind::Setup, .. }) {
+            return;
+        }
         self.record_attempt_failure(idx, latency_ms);
         if self.inner.resolvers[idx].endpoint().protocol == EncryptedDnsProtocol::Doq
             && is_doq_unreachable(error)
