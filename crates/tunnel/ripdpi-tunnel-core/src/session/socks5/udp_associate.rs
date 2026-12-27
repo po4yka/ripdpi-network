@@ -7,7 +7,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 /// Send a SOCKS5 UDP ASSOCIATE request and return the relay `SocketAddr`.
 ///
 /// The stream MUST have completed a successful [`handshake`](super::handshake)
-/// before calling this function. Bind address `0.0.0.0:0` signals "any source"
+/// before calling this function. A zero address and port signal "any source"
 /// per RFC 1928. Unspecified relay addresses and localhost aliases use the actual
 /// control peer; other domain forms must be numeric IP literals because this
 /// caller has no relay-name resolver policy.
@@ -76,7 +76,10 @@ where
 {
     let feedback = source.is_some();
     let mut req = vec![5, if feedback { ripdpi_socks5_core::udp_feedback::COMMAND } else { 3 }, 0];
-    let source = source.unwrap_or_else(|| SocketAddr::from(([0, 0, 0, 0], 0)));
+    let source = source.unwrap_or_else(|| match control_peer {
+        IpAddr::V4(_) => SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)),
+        IpAddr::V6(_) => SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0)),
+    });
     match source.ip() {
         IpAddr::V4(ip) => {
             req.push(1);

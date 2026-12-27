@@ -56,8 +56,14 @@ async fn loc09_associate_rejects_unconfigured_relay_names() {
 /// cancel-safe: the test owns and discards its stream.
 #[tokio::test]
 async fn loc09_localhost_relay_retains_control_peer_family() {
-    let mut stream =
-        Builder::new().write(&[5, 3, 0, 1, 0, 0, 0, 0, 0, 0]).read(b"\x05\0\0\x03\x09localhost\x14\xb0").build();
     let peer = "2001:db8::7".parse().unwrap();
-    assert_eq!(associate(&mut stream, peer).await.unwrap(), "[2001:db8::7]:5296".parse().unwrap());
+    let mut request = [0; 22];
+    request[..4].copy_from_slice(&[5, 3, 0, 4]);
+    let mut unspecified = [0; 22];
+    unspecified[..4].copy_from_slice(&[5, 0, 0, 4]);
+    unspecified[20..].copy_from_slice(&[0x14, 0xb0]);
+    for reply in [b"\x05\0\0\x03\x09localhost\x14\xb0".as_slice(), &unspecified] {
+        let mut stream = Builder::new().write(&request).read(reply).build();
+        assert_eq!(associate(&mut stream, peer).await.unwrap(), "[2001:db8::7]:5296".parse().unwrap());
+    }
 }

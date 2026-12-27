@@ -9,8 +9,16 @@ pub(crate) enum Route {
 
 #[cfg(any(target_os = "ios", test))]
 fn apple_route(route: Route, protect_path: Option<&str>) -> io::Result<()> {
-    match route {
-        Route::Socks(IpAddr::V4(_)) if protect_path.is_none() => Ok(()),
+    match (route, protect_path) {
+        (Route::Socks(IpAddr::V4(_)), None) => Ok(()),
+        (Route::Socks(IpAddr::V6(ip)), None)
+            if !ip.is_unspecified()
+                && !ip.is_multicast()
+                && !ip.is_unicast_link_local()
+                && ip.to_ipv4_mapped().is_none() =>
+        {
+            Ok(())
+        }
         _ => Err(io::Error::new(io::ErrorKind::NotConnected, "no excluded route for this socket")),
     }
 }
@@ -20,7 +28,7 @@ pub(crate) fn prepare(_socket: &impl AsRawFd, route: Route, protect_path: Option
     apple_route(route, protect_path)
 }
 
-// The provider excludes only the SOCKS server /32. Check the normalized address before UDP use.
+// The provider excludes only the SOCKS server /32 or /128. Check the normalized address before UDP use.
 #[cfg(any(target_os = "ios", test))]
 pub(crate) fn check_apple_relay(proxy: IpAddr, relay: IpAddr) -> io::Result<()> {
     if proxy == relay {
@@ -45,16 +53,21 @@ pub(crate) fn prepare(socket: &impl AsRawFd, route: Route, protect_path: Option<
 }
 
 #[test]
-fn apple_exclusion_only_covers_the_ipv4_socks_server() {
-    use std::net::{Ipv4Addr, Ipv6Addr};
-    let proxy = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
-    apple_route(Route::Socks(proxy), None).expect("server route");
-    check_apple_relay(proxy, proxy).expect("same address");
-    for other in [IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2)), Ipv4Addr::LOCALHOST.into(), Ipv6Addr::LOCALHOST.into()] {
-        assert_eq!(check_apple_relay(proxy, other).unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+fn apple_exclusion_only_covers_the_socks_server() {
+    let ipv4: IpAddr = "192.0.2.1".parse().unwrap();
+    let ipv6: IpAddr = "2001:db8::1".parse().unwrap();
+    for proxy in [ipv4, ipv6] {
+        apple_route(Route::Socks(proxy), None).expect("server route");
+        check_apple_relay(proxy, proxy).expect("same address");
+        assert!(apple_route(Route::Socks(proxy), Some("/protect")).is_err());
+        for other in ["192.0.2.2", "127.0.0.1", "2001:db8::2", "::1", "::ffff:192.0.2.1"] {
+            let error = check_apple_relay(proxy, other.parse().unwrap()).unwrap_err();
+            assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        }
     }
-    assert!(apple_route(Route::Socks(Ipv6Addr::LOCALHOST.into()), None).is_err());
-    assert!(apple_route(Route::Socks(proxy), Some("/protect")).is_err());
+    for invalid in ["::", "ff02::1", "fe80::1", "::ffff:192.0.2.1"] {
+        assert!(apple_route(Route::Socks(invalid.parse().unwrap()), None).is_err());
+    }
     assert_eq!(apple_route(Route::DirectDns, None).unwrap_err().kind(), std::io::ErrorKind::NotConnected);
 }
 
