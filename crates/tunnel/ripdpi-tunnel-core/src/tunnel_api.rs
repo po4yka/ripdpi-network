@@ -142,25 +142,24 @@ pub async fn run_packet_tunnel(
     start(config, || Ok(port), cancel, stats, None, on_ready).await
 }
 
-/// Use the numeric server route from the packet configuration for all Trojan
+/// Use the numeric server route from the packet configuration for all relay
 /// connections. DNS stays on the same packet path. Never open a SOCKS listener.
 ///
 /// # Cancel safety:
 /// NOT cancel-safe: signal cancellation and await shutdown before releasing the peer.
-#[cfg(feature = "trojan")]
-pub async fn run_trojan_packet_tunnel(
+pub async fn run_packet_tunnel_with_relay(
     config: Arc<Config>,
     port: impl ripdpi_packet_io::PacketIo,
     cancel: CancellationToken,
     stats: Arc<Stats>,
-    trojan: ripdpi_trojan::TrojanClientConfig,
+    relay: impl ripdpi_packet_io::relay::PacketRelay + 'static,
     on_ready: impl FnOnce() + Send,
 ) -> io::Result<()> {
     let route = &config.socks5;
-    if route.address != trojan.server_host
-        || route.port != trojan.server_port
+    let server = relay.server()?;
+    if route.address != server.ip().to_string()
+        || route.port != server.port()
         || route.port == 0
-        || route.address.parse::<IpAddr>().is_err()
         || route.unix_path.is_some()
         || route.udp_address.is_some()
         || route.username.is_some()
@@ -168,12 +167,10 @@ pub async fn run_trojan_packet_tunnel(
         || route.udp.as_deref() != Some("udp")
         || config.mapdns.is_some()
         || config.split_dns_policy.is_some()
-        || trojan.password.is_empty()
-        || trojan.normalized_server_name().is_err()
     {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid Trojan packet route"));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid packet relay route"));
     }
-    let upstream = ProxyUpstream::Trojan(Arc::new(trojan));
+    let upstream = ProxyUpstream::Relay(Arc::new(relay));
     start(config, || Ok(port), cancel, stats, Some(upstream), on_ready).await
 }
 

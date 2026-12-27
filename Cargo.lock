@@ -6184,11 +6184,13 @@ dependencies = [
  "hex",
  "local-network-fixture",
  "ripdpi-native-protect",
+ "ripdpi-packet-io",
  "ripdpi-tls-profiles",
  "sha2",
  "thiserror 2.0.21",
  "tokio",
  "tokio-boring",
+ "tokio-util",
 ]
 
 [[package]]

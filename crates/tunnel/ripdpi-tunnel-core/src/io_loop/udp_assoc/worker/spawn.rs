@@ -180,9 +180,8 @@ pub(super) fn spawn_udp_worker(
                         {
                             continue;
                         }
-                        // A TLS flush can fail after delivery. Never replay this frame.
-                        #[cfg(feature = "trojan")]
-                        if matches!(&config.proxy_addr, ProxyUpstream::Trojan(_)) {
+                        // A stream flush can fail after delivery. Never replay this frame.
+                        if matches!(&config.proxy_addr, ProxyUpstream::Relay(_)) {
                             break;
                         }
                         debug!(association_id, io_error_kind = ?err.kind(), os_error_code = err.raw_os_error(), "UDP association send failed");

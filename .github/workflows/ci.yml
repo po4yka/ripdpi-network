@@ -23,7 +23,7 @@ jobs:
             and not (binary(=network_e2e) and test(=drop_sack_and_strip_timestamps_round_trip_succeeds))'
           cargo nextest run --workspace --locked --build-jobs 2 --run-ignored ignored-only -E 'test(startup_latency_smoke)'
           cargo test --workspace --doc --locked --jobs 2
-          cargo nextest run --locked -p ripdpi-tunnel-core --features trojan --lib --test trojan --build-jobs 2 --test-threads 2
+          cargo nextest run --locked -p ripdpi-trojan --features packet-relay --lib --build-jobs 2 --test-threads 2
       - name: Run all socket-filter tests with CAP_NET_ADMIN
         run: |
           python3 ci/run-linux-bpf-tests.py --suite socket-options

@@ -13,6 +13,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpSocket, TcpStream};
 use tokio_boring::SslStream;
 
+#[cfg(feature = "packet-relay")]
+mod packet;
 mod stream;
 
 pub use stream::TrojanStream;

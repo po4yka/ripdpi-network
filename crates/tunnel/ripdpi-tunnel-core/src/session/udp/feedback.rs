@@ -16,12 +16,13 @@ impl UdpSession {
     pub(crate) async fn recv_event(&self, cancel: CancellationToken) -> io::Result<Option<UdpSessionEvent>> {
         let (control, udp) = match self.transport.as_ref() {
             Transport::Socks(control, udp) => (control, udp),
-            #[cfg(feature = "trojan")]
-            Transport::Trojan(stream) => {
+            Transport::Relay(stream) => {
                 return tokio::select! {
                     biased;
                     _ = cancel.cancelled() => Ok(None),
-                    result = stream.receive(&self.invalidated) => result.map(Some),
+                    result = stream.receive(&self.invalidated) => result.map(|(addr, payload)| {
+                        Some(UdpSessionEvent::Datagram { target: TargetAddr::Ip(addr), payload })
+                    }),
                     _ = tokio::time::sleep(self.recv_timeout) => Ok(None),
                 };
             }

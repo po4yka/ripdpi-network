@@ -189,8 +189,7 @@ impl Datagrams {
 
 enum Transport {
     Socks(Control, Datagrams),
-    #[cfg(feature = "trojan")]
-    Trojan(super::trojan::DatagramStream),
+    Relay(Box<dyn ripdpi_packet_io::relay::PacketDatagrams>),
 }
 
 /// One persistent association per UDP source. All clones share its lifetime.
@@ -290,12 +289,17 @@ impl UdpSession {
     }
 
     /// # Cancel safety:
-    /// cancel-safe: SOCKS datagrams are atomic. A partial Trojan write retires the stream.
+    /// cancel-safe: SOCKS datagrams are atomic. A partial relay write retires the stream.
     pub(crate) async fn send_tagged(&self, dst: &TargetAddr, payload: &[u8], id: u64) -> io::Result<()> {
         let (control, udp) = match self.transport.as_ref() {
             Transport::Socks(control, udp) => (control, udp),
-            #[cfg(feature = "trojan")]
-            Transport::Trojan(stream) => return stream.send(dst, payload, self.recv_timeout, &self.invalidated).await,
+            Transport::Relay(stream) => {
+                let TargetAddr::Ip(target) = dst else { return Err(io::ErrorKind::InvalidInput.into()) };
+                if payload.len() > stream.max_payload() {
+                    return Err(ripdpi_socket_errors::OsError::MessageTooLong.into());
+                }
+                return stream.send(*target, payload, self.recv_timeout, &self.invalidated).await;
+            }
         };
         self.check_control(control)?;
         let frame = encode_udp_target_frame(dst, payload)?;

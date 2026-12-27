@@ -17,8 +17,7 @@ impl Auth {
         let local = match proxy {
             ProxyUpstream::Tcp(addr) => addr.ip().to_canonical().is_loopback(),
             ProxyUpstream::Unix(_) => true,
-            #[cfg(feature = "trojan")]
-            ProxyUpstream::Trojan(_) => return Self::NoAuth,
+            ProxyUpstream::Relay(_) => return Self::NoAuth,
         };
         match self {
             Self::UserPass { username, password } if username == "ripdpi" && local => {
