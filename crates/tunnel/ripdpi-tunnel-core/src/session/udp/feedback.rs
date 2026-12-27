@@ -14,14 +14,26 @@ impl UdpSession {
     /// # Cancel safety:
     /// cancel-safe: the receive is datagram-atomic and the control lifetime is checked before delivery.
     pub(crate) async fn recv_event(&self, cancel: CancellationToken) -> io::Result<Option<UdpSessionEvent>> {
+        let (control, udp) = match self.transport.as_ref() {
+            Transport::Socks(control, udp) => (control, udp),
+            #[cfg(feature = "trojan")]
+            Transport::Trojan(stream) => {
+                return tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => Ok(None),
+                    result = stream.receive(&self.invalidated) => result.map(Some),
+                    _ = tokio::time::sleep(self.recv_timeout) => Ok(None),
+                };
+            }
+        };
         let receive = async {
             loop {
-                self.check_control()?;
-                self.udp.readable().await?;
+                self.check_control(control)?;
+                udp.readable().await?;
                 let mut buffer = self.memory_budget.acquire_receive_buffer().await?;
                 let limit = buffer.datagram_limit();
                 let bytes = buffer.as_mut_slice();
-                let len = match self.udp.try_recv(bytes) {
+                let len = match udp.try_recv(bytes) {
                     Ok(len) => len,
                     Err(error) if error.kind() == io::ErrorKind::WouldBlock => continue,
                     Err(error) => return Err(error),
@@ -34,7 +46,7 @@ impl UdpSession {
                     match udp_feedback::decode(wire, nonce) {
                         Ok(Frame::Response { payload }) => payload,
                         Ok(Frame::Error { id, error }) => {
-                            self.check_control()?;
+                            self.check_control(control)?;
                             return Ok(UdpSessionEvent::RemoteError { id, error });
                         }
                         _ => continue,
@@ -43,14 +55,14 @@ impl UdpSession {
                     wire
                 };
                 let Ok((target, payload)) = decode_udp_target_frame(payload) else { continue };
-                self.check_control()?;
+                self.check_control(control)?;
                 return Ok(UdpSessionEvent::Datagram { target, payload: payload.to_vec() });
             }
         };
         tokio::select! {
             biased;
             _ = cancel.cancelled() => Ok(None),
-            error = self.control_failure() => Err(error),
+            error = self.control_failure(control) => Err(error),
             result = receive => result.map(Some),
             _ = tokio::time::sleep(self.recv_timeout) => Ok(None),
         }

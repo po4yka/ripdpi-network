@@ -9,6 +9,8 @@ workspace = true
 
 [dependencies]
 getrandom = "0.4"
+ripdpi-tls-profiles = { workspace = true, optional = true }
+ripdpi-trojan = { workspace = true, optional = true }
 ipnet = { workspace = true }
 ripdpi-tunnel-config = { workspace = true }
 ripdpi-tunnel-intercept = { workspace = true }
@@ -37,6 +39,7 @@ ripdpi-runtime-platform = { workspace = true }
 ripdpi-privileged-ops = { workspace = true }
 
 [features]
+trojan = ["dep:ripdpi-trojan", "dep:ripdpi-tls-profiles"]
 default = ["privileged-packets"]
 privileged-packets = ["ripdpi-tunnel-intercept/privileged-packets"]
 
@@ -44,6 +47,7 @@ privileged-packets = ["ripdpi-tunnel-intercept/privileged-packets"]
 ripdpi-tun-driver = { workspace = true }
 
 [dev-dependencies]
+tokio-rustls = { workspace = true }
 ripdpi-protect-registry = { workspace = true }
 ripdpi-native-protect = { workspace = true }
 libc = { workspace = true }

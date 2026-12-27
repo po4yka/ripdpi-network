@@ -21,6 +21,7 @@ use ripdpi_tunnel_config::Config;
 #[cfg(not(target_os = "ios"))]
 use crate::device::PacketFd;
 use crate::io_loop::io_loop_task_with_ready;
+use crate::session::ProxyUpstream;
 use crate::{ActiveSessions, Stats, TunDevice};
 
 fn parse_tunnel_address(value: &str) -> Option<(IpAddress, u8)> {
@@ -123,6 +124,7 @@ where
         || PacketFd::new(tun_fd).map_err(|e| io::Error::other(format!("create async packet device from fd: {e}"))),
         cancel,
         stats,
+        None,
         on_ready,
     )
     .await
@@ -137,7 +139,42 @@ pub async fn run_packet_tunnel(
     stats: Arc<Stats>,
     on_ready: impl FnOnce() + Send,
 ) -> io::Result<()> {
-    start(config, || Ok(port), cancel, stats, on_ready).await
+    start(config, || Ok(port), cancel, stats, None, on_ready).await
+}
+
+/// Use the numeric server route from the packet configuration for all Trojan
+/// connections. DNS stays on the same packet path. Never open a SOCKS listener.
+///
+/// # Cancel safety:
+/// NOT cancel-safe: signal cancellation and await shutdown before releasing the peer.
+#[cfg(feature = "trojan")]
+pub async fn run_trojan_packet_tunnel(
+    config: Arc<Config>,
+    port: impl ripdpi_packet_io::PacketIo,
+    cancel: CancellationToken,
+    stats: Arc<Stats>,
+    trojan: ripdpi_trojan::TrojanClientConfig,
+    on_ready: impl FnOnce() + Send,
+) -> io::Result<()> {
+    let route = &config.socks5;
+    if route.address != trojan.server_host
+        || route.port != trojan.server_port
+        || route.port == 0
+        || route.address.parse::<IpAddr>().is_err()
+        || route.unix_path.is_some()
+        || route.udp_address.is_some()
+        || route.username.is_some()
+        || route.password.is_some()
+        || route.udp.as_deref() != Some("udp")
+        || config.mapdns.is_some()
+        || config.split_dns_policy.is_some()
+        || trojan.password.is_empty()
+        || ripdpi_tls_profiles::normalize_server_name(&trojan.server_name).is_err()
+    {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid Trojan packet route"));
+    }
+    let upstream = ProxyUpstream::Trojan(Arc::new(trojan));
+    start(config, || Ok(port), cancel, stats, Some(upstream), on_ready).await
 }
 
 /// # Cancel safety:
@@ -147,6 +184,7 @@ async fn start<P: ripdpi_packet_io::PacketIo>(
     open: impl FnOnce() -> io::Result<P>,
     cancel: CancellationToken,
     stats: Arc<Stats>,
+    upstream: Option<ProxyUpstream>,
     on_ready: impl FnOnce() + Send,
 ) -> io::Result<()> {
     config.validate().map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
@@ -193,8 +231,10 @@ async fn start<P: ripdpi_packet_io::PacketIo>(
     let socket_set = SocketSet::new(vec![]);
     let sessions = ActiveSessions::new(config.misc.max_session_count as usize);
 
-    io_loop_task_with_ready(&tun_async, device, iface, socket_set, sessions, config, cancel, stats, None, on_ready)
-        .await
+    io_loop_task_with_ready(
+        &tun_async, device, iface, socket_set, sessions, config, cancel, stats, None, upstream, on_ready,
+    )
+    .await
 }
 
 #[cfg(test)]

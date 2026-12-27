@@ -41,7 +41,7 @@ fn setup_failure(error: &std::io::Error) -> UdpFailure {
     }
 }
 
-/// Runs the SOCKS5 UDP ASSOCIATE setup, bounded by `connect_timeout` and `cancel`. Returns
+/// Runs the UDP association setup, bounded by `connect_timeout` and `cancel`. Returns
 /// `Ok(None)` when cancelled.
 ///
 /// # Cancel safety:
@@ -63,7 +63,7 @@ async fn connect_session(config: &UdpWorkerConfig, cancel: &CancellationToken) -
             Ok(session) => session.map(Some),
             Err(_) => Err(std::io::Error::new(
                 std::io::ErrorKind::TimedOut,
-                format!("SOCKS5 UDP ASSOCIATE setup timed out after {connect_timeout:?}"),
+                format!("UDP association setup timed out after {connect_timeout:?}"),
             )),
         },
     };
@@ -166,9 +166,8 @@ pub(super) fn spawn_udp_worker(
                     next_datagram_id = next;
                     outbound.destination.touch();
                     last_activity.touch();
-                    // send_to is message-atomic and cancel-safe. The explicit
-                    // cancellation arm keeps shutdown bounded if the socket is
-                    // not currently writable.
+                    // Cancelling a partial stream frame retires the association.
+                    // Datagram sockets send a whole message or none.
                     let sent = tokio::select! {
                         biased;
                         _ = cancel.cancelled() => break,
@@ -180,6 +179,11 @@ pub(super) fn spawn_udp_worker(
                             == Some(ripdpi_socket_errors::OsError::MessageTooLong)
                         {
                             continue;
+                        }
+                        // A TLS flush can fail after delivery. Never replay this frame.
+                        #[cfg(feature = "trojan")]
+                        if matches!(&config.proxy_addr, ProxyUpstream::Trojan(_)) {
+                            break;
                         }
                         debug!(association_id, io_error_kind = ?err.kind(), os_error_code = err.raw_os_error(), "UDP association send failed");
                         pending_errors.clear();

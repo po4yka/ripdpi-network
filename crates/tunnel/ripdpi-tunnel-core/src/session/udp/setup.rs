@@ -21,6 +21,17 @@ impl UdpSession {
         let proxy = match proxy {
             ProxyUpstream::Tcp(addr) => *addr,
             ProxyUpstream::Unix(path) => return Self::connect_unix(path, &auth, memory_budget).await,
+            #[cfg(feature = "trojan")]
+            ProxyUpstream::Trojan(config) => {
+                let stream = ripdpi_trojan::TrojanClient::connect_udp_associate(config)
+                    .await
+                    .map_err(crate::session::trojan::error)?;
+                return Ok(Self::new(
+                    Transport::Trojan(crate::session::trojan::DatagramStream::new(stream)),
+                    memory_budget,
+                    None,
+                ));
+            }
         };
         let mut ctrl = control(proxy, &auth, protect_path).await?;
         let mut early_udp = None;
@@ -56,16 +67,23 @@ impl UdpSession {
             )?,
         };
         udp.connect(relay).await?;
-        Ok(UdpSession {
-            control: Arc::new(Control::Tcp(ctrl)),
+        Ok(Self::new(Transport::Socks(Control::Tcp(ctrl), Datagrams::Udp(udp)), memory_budget, feedback))
+    }
+
+    fn new(
+        transport: Transport,
+        memory_budget: UdpMemoryBudget,
+        feedback: Option<ripdpi_socks5_core::udp_feedback::Nonce>,
+    ) -> Self {
+        Self {
+            transport: Arc::new(transport),
             invalidated: CancellationToken::new(),
-            udp: Arc::new(Datagrams::Udp(udp)),
             memory_budget,
             recv_timeout: DEFAULT_RECV_TIMEOUT,
             feedback,
             #[cfg(test)]
             next_datagram_id: Arc::new(std::sync::atomic::AtomicU64::new(1)),
-        })
+        }
     }
 
     /// # Cancel safety:
@@ -82,16 +100,7 @@ impl UdpSession {
         }
         pass_datagram_socket(&ctrl, &remote).await?;
         drop(remote);
-        Ok(UdpSession {
-            control: Arc::new(Control::Unix(ctrl)),
-            invalidated: CancellationToken::new(),
-            udp: Arc::new(Datagrams::Unix(local)),
-            memory_budget,
-            recv_timeout: DEFAULT_RECV_TIMEOUT,
-            feedback: Some(nonce),
-            #[cfg(test)]
-            next_datagram_id: Arc::new(std::sync::atomic::AtomicU64::new(1)),
-        })
+        Ok(Self::new(Transport::Socks(Control::Unix(ctrl), Datagrams::Unix(local)), memory_budget, Some(nonce)))
     }
 }
 

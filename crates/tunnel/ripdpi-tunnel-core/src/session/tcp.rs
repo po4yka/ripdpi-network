@@ -22,8 +22,7 @@ const DEFAULT_READ_WRITE_TIMEOUT: Duration = Duration::from_secs(300);
 const RELAY_DRAIN_GRACE: Duration = Duration::from_secs(1);
 const RELAY_STALL_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// High-level TCP session: connect to SOCKS5 proxy, perform handshake,
-/// issue CONNECT to the target, then bidirectionally relay bytes until
+/// Connect to the configured proxy and bidirectionally relay bytes until
 /// one side closes or `cancel` is signalled.
 pub struct TcpSession {
     proxy_addr: ProxyUpstream,
@@ -66,9 +65,9 @@ impl TcpSession {
     }
 
     /// Construct a session that will emit `TcpConnectObservation`s into
-    /// `stats` on every SOCKS5-connect attempt (success and failure).
+    /// `stats` for SOCKS5 CONNECT replies or Trojan TLS connection attempts.
     ///
-    /// `protect_path` is threaded to the outbound proxy socket so the
+    /// For SOCKS5, `protect_path` is threaded to the outbound proxy socket so the
     /// production data-plane path protects it before `connect` — see
     /// [`Self::run`].
     pub fn with_stats(
@@ -94,15 +93,14 @@ impl TcpSession {
 
     /// Run the session to completion.
     ///
-    /// - Connects to the SOCKS5 proxy at `proxy_addr`.
-    /// - Performs SOCKS5 handshake (method negotiation + optional auth).
-    /// - Issues a SOCKS5 CONNECT request to `target`.
+    /// - Establishes a SOCKS5 connection to `target` or a TLS stream to the Trojan server.
+    /// - For Trojan, the first write or the header timer sends the target request.
     /// - Bidirectionally splices `local` ↔ proxy until EOF on both sides or
     ///   until `cancel` is signalled (in which case the function returns `Ok(())`).
     ///
     /// # Socket protection
     ///
-    /// The outbound proxy socket is created, protected via
+    /// Trojan uses the client socket protection policy. For SOCKS5, the socket is protected via
     /// [`protect::prepare`], and only *then* connected — honoring the
     /// `VpnService.protect()` invariant. The tunnel→proxy hop is loopback by
     /// default (a no-op for protect), but a non-loopback proxy address is a
@@ -112,10 +110,8 @@ impl TcpSession {
     /// `.claude/rules/vpnservice-protect-invariant.md`.
     ///
     /// # Cancel safety:
-    /// cancel-safe: at the `cancel`-token boundary it exposes (see
-    /// [`Self::run_with_proxy`]); it forwards to `run_with_connector`. Dropping
-    /// the returned future outright can still interrupt a non-cancellable
-    /// buffer drain, so production callers signal `cancel` and join the task.
+    /// cancel-safe: callers signal `cancel` and join the task. Dropping the
+    /// future during relay can interrupt a non-cancellable buffer drain.
     pub async fn run<L>(&self, local: &mut L, cancel: CancellationToken) -> io::Result<()>
     where
         L: AsyncRead + AsyncWrite + Unpin,
@@ -135,6 +131,22 @@ impl TcpSession {
                 .await
             }
             ProxyUpstream::Unix(path) => self.run_with_connector(local, cancel, || UnixStream::connect(path)).await,
+            #[cfg(feature = "trojan")]
+            ProxyUpstream::Trojan(config) => {
+                let (target, port) = super::trojan::target(&self.target)?;
+                let started = Instant::now();
+                let connect = ripdpi_trojan::TrojanClient::connect_tcp(config, &target, port, &[]);
+                let result = tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => return Ok(()),
+                    result = tokio::time::timeout(self.connect_timeout, connect) => {
+                        result.map_err(|_| timed_out("Trojan connect")).and_then(|result| result.map_err(super::trojan::error))
+                    }
+                };
+                // Trojan does not acknowledge the target. This measures the TLS connection only.
+                self.observe_connect(started, result.is_ok());
+                self.relay(local, cancel, &mut result?).await
+            }
         }
     }
 
@@ -184,26 +196,9 @@ impl TcpSession {
             super::socks5::handshake(proxy, &self.auth).await?;
             debug!("tcp session SOCKS5 handshake complete");
             let started = Instant::now();
-            match super::socks5::connect(proxy, &self.target).await {
-                Ok(()) => {
-                    if let Some(stats) = self.stats.as_deref() {
-                        stats.callbacks.emit_tcp_connect(TcpConnectObservation {
-                            rtt_ms: started.elapsed().as_millis() as u64,
-                            succeeded: true,
-                        });
-                    }
-                }
-                Err(err) => {
-                    if let Some(stats) = self.stats.as_deref() {
-                        stats.callbacks.emit_tcp_connect(TcpConnectObservation {
-                            rtt_ms: started.elapsed().as_millis() as u64,
-                            succeeded: false,
-                        });
-                    }
-                    return Err(err);
-                }
-            }
-            Ok::<(), io::Error>(())
+            let result = super::socks5::connect(proxy, &self.target).await;
+            self.observe_connect(started, result.is_ok());
+            result
         };
         tokio::select! {
             result = tokio::time::timeout(self.connect_timeout, setup) => {
@@ -212,6 +207,24 @@ impl TcpSession {
             _ = cancel.cancelled() => return Ok(()),
         }
         debug!("tcp session SOCKS5 CONNECT complete");
+        self.relay(local, cancel, proxy).await
+    }
+
+    fn observe_connect(&self, started: Instant, succeeded: bool) {
+        if let Some(stats) = self.stats.as_deref() {
+            stats
+                .callbacks
+                .emit_tcp_connect(TcpConnectObservation { rtt_ms: started.elapsed().as_millis() as u64, succeeded });
+        }
+    }
+
+    /// # Cancel safety:
+    /// cancel-safe: signal the token and await the bounded drain before dropping either stream.
+    async fn relay<L, P>(&self, local: &mut L, cancel: CancellationToken, proxy: &mut P) -> io::Result<()>
+    where
+        L: AsyncRead + AsyncWrite + Unpin,
+        P: AsyncRead + AsyncWrite + Unpin,
+    {
         let result = splice_with_idle_timeout(
             local,
             proxy,

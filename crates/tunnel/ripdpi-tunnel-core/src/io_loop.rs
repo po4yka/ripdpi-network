@@ -132,7 +132,8 @@ pub async fn io_loop_task(
     stats: Arc<Stats>,
     dns_cache: Option<DnsCache>,
 ) -> io::Result<()> {
-    io_loop_task_with_ready(tun, device, iface, socket_set, sessions, config, cancel, stats, dns_cache, || {}).await
+    io_loop_task_with_ready(tun, device, iface, socket_set, sessions, config, cancel, stats, dns_cache, None, || {})
+        .await
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -159,12 +160,17 @@ pub(crate) async fn io_loop_task_with_ready<F>(
     cancel: CancellationToken,
     stats: Arc<Stats>,
     dns_cache: Option<DnsCache>,
+    upstream: Option<crate::session::ProxyUpstream>,
     on_ready: F,
 ) -> io::Result<()>
 where
     F: FnOnce(),
 {
-    let state = setup_io_loop(device, iface, socket_set, sessions, config, cancel, stats, dns_cache)?;
+    let mut state = setup_io_loop(device, iface, socket_set, sessions, config, cancel, stats, dns_cache)?;
+    // Select the session transport before readiness and before the first packet can enter the loop.
+    if let Some(route) = upstream {
+        state.runtime.proxy_sockaddr = route;
+    }
     let result = ripdpi_packet_io::run(state, tun, on_ready).await;
     if result.is_ok() {
         info!("io_loop exited cleanly");

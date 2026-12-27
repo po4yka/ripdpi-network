@@ -49,6 +49,17 @@ Call `run` with the session state and port after setup. Signal the session
 token to stop. Keep polling until the loop returns and shutdown completes.
 Start the next session with a fresh token, state and port.
 
+### Trojan packet sessions
+
+Enable the optional `trojan` feature of `ripdpi-tunnel-core` and call
+`run_trojan_packet_tunnel`. Use the same numeric address and port for the
+excluded route and the Trojan server. Supply the TLS name and password in
+memory. Do not set SOCKS credentials, a Unix socket, a separate UDP route,
+map DNS or split DNS. The engine sends TCP and UDP (including DNS) over TLS.
+It does not open a local proxy. Readiness does not verify the password.
+Run `cargo test --locked -p ripdpi-tunnel-core --features trojan --test trojan`
+to check packet delivery and failure handling with local TLS peers.
+
 ## UDP worker diagnostics
 
 Use `Stats.callbacks.set_udp_failure_observer` to receive `UdpFailure` events.

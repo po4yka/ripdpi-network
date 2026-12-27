@@ -187,16 +187,17 @@ impl Datagrams {
     }
 }
 
-/// Persistent SOCKS5 UDP association.
-///
-/// The TCP control connection and UDP relay socket stay open for the lifetime
-/// of the session so the caller can forward multiple datagrams and receive
-/// multiple replies over the same association.
+enum Transport {
+    Socks(Control, Datagrams),
+    #[cfg(feature = "trojan")]
+    Trojan(super::trojan::DatagramStream),
+}
+
+/// One persistent association per UDP source. All clones share its lifetime.
 #[derive(Clone)]
 pub struct UdpSession {
-    control: Arc<Control>,
+    transport: Arc<Transport>,
     invalidated: CancellationToken,
-    udp: Arc<Datagrams>,
     memory_budget: UdpMemoryBudget,
     recv_timeout: Duration,
     feedback: Option<ripdpi_socks5_core::udp_feedback::Nonce>,
@@ -242,9 +243,9 @@ impl UdpSession {
         self.invalidated.is_cancelled()
     }
 
-    fn check_control(&self) -> io::Result<()> {
+    fn check_control(&self, control: &Control) -> io::Result<()> {
         if !self.invalidated.is_cancelled()
-            && self.control.try_read_probe().is_err_and(|error| error.kind() == io::ErrorKind::WouldBlock)
+            && control.try_read_probe().is_err_and(|error| error.kind() == io::ErrorKind::WouldBlock)
         {
             return Ok(());
         }
@@ -254,12 +255,12 @@ impl UdpSession {
 
     /// # Cancel safety:
     /// cancel-safe: readiness consumes no data; a detected control failure is terminal for all clones.
-    async fn control_failure(&self) -> io::Error {
+    async fn control_failure(&self, control: &Control) -> io::Error {
         loop {
-            if let Err(error) = self.check_control() {
+            if let Err(error) = self.check_control(control) {
                 return error;
             }
-            if let Err(error) = self.control.readable().await {
+            if let Err(error) = control.readable().await {
                 self.invalidated.cancel();
                 return error;
             }
@@ -289,9 +290,14 @@ impl UdpSession {
     }
 
     /// # Cancel safety:
-    /// cancel-safe: the complete tagged datagram is sent atomically.
+    /// cancel-safe: SOCKS datagrams are atomic. A partial Trojan write retires the stream.
     pub(crate) async fn send_tagged(&self, dst: &TargetAddr, payload: &[u8], id: u64) -> io::Result<()> {
-        self.check_control()?;
+        let (control, udp) = match self.transport.as_ref() {
+            Transport::Socks(control, udp) => (control, udp),
+            #[cfg(feature = "trojan")]
+            Transport::Trojan(stream) => return stream.send(dst, payload, self.recv_timeout, &self.invalidated).await,
+        };
+        self.check_control(control)?;
         let frame = encode_udp_target_frame(dst, payload)?;
         let frame = match &self.feedback {
             Some(nonce) => {
@@ -306,8 +312,8 @@ impl UdpSession {
         };
         tokio::select! {
             biased;
-            error = self.control_failure() => Err(error),
-            sent = self.udp.send(&frame) => sent.map(|_| ()),
+            error = self.control_failure(control) => Err(error),
+            sent = udp.send(&frame) => sent.map(|_| ()),
         }
     }
 
@@ -317,78 +323,24 @@ impl UdpSession {
     /// # Cancel safety:
     /// cancel-safe: UDP receives are message-atomic; detected control failure invalidates every clone.
     pub async fn recv_from(&self, cancel: CancellationToken) -> io::Result<Option<(Vec<u8>, SocketAddr)>> {
-        let recv_fut = self.recv_frame(decode_udp_frame);
-
-        let timeout_fut = tokio::time::sleep(self.recv_timeout);
-
-        tokio::select! {
-            biased;
-            _ = cancel.cancelled() => Ok(None),
-            error = self.control_failure() => Err(error),
-            result = recv_fut => {
-                let (from, data) = result?;
-                Ok(Some((data, from)))
-            }
-            _ = timeout_fut => Ok(None),
+        match self.recv_from_target(cancel).await? {
+            Some((data, TargetAddr::Ip(from))) => Ok(Some((data, from))),
+            Some(_) => Err(io::ErrorKind::InvalidData.into()),
+            None => Ok(None),
         }
     }
 
-    /// Receive a datagram while retaining its SOCKS authority.
-    ///
     /// # Cancel safety:
-    /// cancel-safe: UDP receives are message-atomic; detected control failure invalidates every clone.
+    /// cancel-safe: this polls the same receive path as the worker.
     #[cfg(test)]
     pub(crate) async fn recv_from_target(
         &self,
         cancel: CancellationToken,
     ) -> io::Result<Option<(Vec<u8>, TargetAddr)>> {
-        let recv_fut = self.recv_frame(decode_udp_target_frame);
-        tokio::select! {
-            biased;
-            _ = cancel.cancelled() => Ok(None),
-            error = self.control_failure() => Err(error),
-            result = recv_fut => {
-                let (from, data) = result?;
-                Ok(Some((data, from)))
-            }
-            _ = tokio::time::sleep(self.recv_timeout) => Ok(None),
-        }
-    }
-
-    /// Receive and decode one relay datagram.
-    ///
-    /// The shared receive buffer is taken only once the socket is readable, so an
-    /// idle association waiting for a reply does not hold one of the tunnel-wide
-    /// buffers that other associations need to read replies that have arrived.
-    ///
-    /// # Cancel safety:
-    /// cancel-safe: readiness and buffer acquisition consume nothing; receive and decode are synchronous.
-    #[cfg(test)]
-    async fn recv_frame<T>(
-        &self,
-        decode: impl for<'a> Fn(&'a [u8]) -> io::Result<(T, &'a [u8])>,
-    ) -> io::Result<(T, Vec<u8>)> {
-        loop {
-            self.check_control()?;
-            self.udp.readable().await?;
-            let mut buf = self.memory_budget.receive_pool.acquire().await?;
-            let n = match self.udp.try_recv(buf.as_mut_slice()) {
-                Ok(n) => n,
-                // Readiness was spurious or another reader took the datagram.
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => continue,
-                Err(error) => return Err(error),
-            };
-            // The spare byte distinguishes a complete exact-fit frame from a truncated larger one.
-            if n > self.memory_budget.receive_pool.buffer_len {
-                continue;
-            }
-            // RFC 1928 section 7: drop a datagram this client cannot use (FRAG != 0, unknown ATYP,
-            // short frame) instead of ending the whole association.
-            let Ok((from, data)) = decode(&buf.as_mut_slice()[..n]) else {
-                continue;
-            };
-            self.check_control()?;
-            return Ok((from, data.to_vec()));
+        match self.recv_event(cancel).await? {
+            Some(UdpSessionEvent::Datagram { payload, target }) => Ok(Some((payload, target))),
+            Some(UdpSessionEvent::RemoteError { .. }) => Err(io::ErrorKind::ConnectionRefused.into()),
+            None => Ok(None),
         }
     }
 
