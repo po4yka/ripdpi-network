@@ -257,6 +257,14 @@ pub struct TrojanClientConfig {
     pub outbound_bind_ip: Option<IpAddr>,
 }
 
+impl TrojanClientConfig {
+    /// Check the peer identity before a packet worker announces readiness.
+    pub fn normalized_server_name(&self) -> Result<String, TrojanError> {
+        ripdpi_tls_profiles::normalize_server_name(&self.server_name)
+            .map_err(|error| TrojanError::TlsConfig(error.to_string()))
+    }
+}
+
 impl std::fmt::Debug for TrojanClientConfig {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -499,8 +507,7 @@ async fn tls_connect<S>(config: &TrojanClientConfig, transport: S) -> Result<Ssl
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    let server_name = ripdpi_tls_profiles::normalize_server_name(&config.server_name)
-        .map_err(|error| TrojanError::TlsConfig(error.to_string()))?;
+    let server_name = config.normalized_server_name()?;
     let mut builder = ripdpi_tls_profiles::configure_builder(&config.tls_fingerprint_profile)
         .map_err(|error| TrojanError::TlsProfile(error.to_string()))?;
     if let Some(root_pem) = &config.root_certificate_pem {

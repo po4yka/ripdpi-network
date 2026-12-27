@@ -6261,7 +6261,6 @@ dependencies = [
  "ripdpi-runtime-platform",
  "ripdpi-socket-errors",
  "ripdpi-socks5-core",
- "ripdpi-tls-profiles",
  "ripdpi-trojan",
  "ripdpi-tun-driver",
  "ripdpi-tunnel-config",

@@ -230,23 +230,21 @@ async fn dns_uses_the_configured_resolver_on_port_53_and_discards_an_unrelated_s
 async fn refuses_a_different_server_route_or_mixed_authentication_before_ready() {
     let server = TrojanLoopback::start(PASSWORD).await.unwrap();
     let route = test_tunnel_config((Ipv4Addr::LOCALHOST, server.port()).into());
+    let mut invalid_name = loopback(&server);
+    invalid_name.server_name = "edge.123".into();
     let mut mismatched = route.clone();
     Arc::make_mut(&mut mismatched).socks5.address = "192.0.2.1".into();
-    let mut mixed = route;
+    let mut mixed = route.clone();
     let socks = &mut Arc::make_mut(&mut mixed).socks5;
     socks.username = Some("other".into());
     socks.password = Some("other".into());
-    for config in [mismatched, mixed] {
+    for (config, client) in [(route, invalid_name), (mismatched, loopback(&server)), (mixed, loopback(&server))] {
         let (_host, peer) = PacketPipe::pair(1500, 1).unwrap();
-        let result = run_trojan_packet_tunnel(
-            config,
-            peer,
-            CancellationToken::new(),
-            Arc::new(Stats::new()),
-            loopback(&server),
-            || panic!("invalid route became ready"),
-        )
-        .await;
+        let result =
+            run_trojan_packet_tunnel(config, peer, CancellationToken::new(), Arc::new(Stats::new()), client, || {
+                panic!("invalid route became ready")
+            })
+            .await;
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidInput);
     }
 }

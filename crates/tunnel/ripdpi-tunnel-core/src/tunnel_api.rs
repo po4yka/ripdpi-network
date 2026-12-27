@@ -169,7 +169,7 @@ pub async fn run_trojan_packet_tunnel(
         || config.mapdns.is_some()
         || config.split_dns_policy.is_some()
         || trojan.password.is_empty()
-        || ripdpi_tls_profiles::normalize_server_name(&trojan.server_name).is_err()
+        || trojan.normalized_server_name().is_err()
     {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid Trojan packet route"));
     }
