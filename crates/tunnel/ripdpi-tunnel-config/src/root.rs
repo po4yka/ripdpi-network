@@ -39,7 +39,17 @@ impl Config {
 
     /// Validate values before the runtime adopts file descriptors or allocates buffers.
     pub fn validate(&self) -> Result<(), ConfigError> {
-        validation::validate_values(&self.tunnel, &self.socks5, self.mapdns.as_ref(), &self.misc)
+        validation::validate_values(&self.tunnel, &self.socks5, self.mapdns.as_ref(), &self.misc)?;
+        if let Some(mapdns) = &self.mapdns
+            && mapdns.uses_socks5(self.split_dns_policy.is_some())
+            && mapdns.encrypted_dns_protocol.as_deref().is_some_and(|s| s.trim().eq_ignore_ascii_case("doq"))
+        {
+            return Err(ConfigError::InvalidValue {
+                field: "mapdns.encrypted-dns-protocol",
+                message: "DoQ over SOCKS5 is not supported".to_string(),
+            });
+        }
+        Ok(())
     }
 }
 

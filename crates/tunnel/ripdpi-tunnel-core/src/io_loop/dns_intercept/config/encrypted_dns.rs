@@ -77,7 +77,7 @@ pub(in crate::io_loop) fn build_encrypted_dns_resolver(config: &Config) -> io::R
 }
 
 pub(in crate::io_loop) fn mapdns_resolver_transport(config: &Config, mapdns: &MapDnsConfig) -> EncryptedDnsTransport {
-    if mapdns.route_dns_through_socks5 || config.split_dns_policy.is_some() {
+    if mapdns.uses_socks5(config.split_dns_policy.is_some()) {
         let credentials =
             config.socks5.username.as_ref().zip(config.socks5.password.as_ref()).map(|(username, password)| {
                 EncryptedDnsSocks5Credentials { username: username.clone(), password: password.clone() }

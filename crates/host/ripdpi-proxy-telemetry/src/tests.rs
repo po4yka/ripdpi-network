@@ -721,3 +721,21 @@ fn proxy_snapshot_json_carries_schema_version() {
     let json = serde_json::to_value(&snapshot).expect("serialize proxy snapshot");
     assert_eq!(json["schemaVersion"], serde_json::json!(SNAPSHOT_SCHEMA_VERSION));
 }
+
+#[test]
+fn proxy_snapshots_do_not_consume_other_sessions_events() {
+    let subscriber = tracing_subscriber::registry().with(EventRingLayer::global());
+    tracing::subscriber::with_default(subscriber, || {
+        let a = ProxyTelemetryState::new(None);
+        a.push_event("proxy", "info", "first".into());
+        let b = ProxyTelemetryState::new(None);
+        b.push_event("proxy", "info", "second".into());
+        let drain = |state: &ProxyTelemetryState| {
+            state.snapshot().native_events.into_iter().map(|event| event.message).collect::<Vec<_>>()
+        };
+        assert_eq!(drain(&a), ["first"]);
+        assert_eq!(drain(&b), ["second"]);
+        assert!(drain(&a).is_empty());
+        assert!(drain(&b).is_empty());
+    });
+}

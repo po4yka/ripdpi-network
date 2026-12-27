@@ -1,4 +1,4 @@
-//! Private capture storage. Storage operations never acquire the session registry.
+//! Private capture storage. Sample active IDs under the storage lock before pruning.
 
 use std::collections::HashSet;
 use std::fs::{self, File};
@@ -15,7 +15,7 @@ const CAPTURE_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 static STORAGE: Mutex<()> = Mutex::new(());
 
-pub(super) fn lock_storage() -> MutexGuard<'static, ()> {
+pub(crate) fn lock_storage() -> MutexGuard<'static, ()> {
     STORAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
@@ -46,9 +46,9 @@ pub fn list_captures(dir: &Path) -> io::Result<Vec<PcapCaptureMetadata>> {
     Ok(files)
 }
 
-pub(crate) fn cleanup_captures(dir: &Path, active_set_ids: &HashSet<u64>) -> io::Result<()> {
+pub(crate) fn cleanup_captures(dir: &Path, active_set_ids: impl FnOnce() -> HashSet<u64>) -> io::Result<()> {
     let _guard = lock_storage();
-    prune(dir, active_set_ids, GLOBAL_MAX_CAPTURE_FILES, GLOBAL_MAX_CAPTURE_BYTES)
+    prune(dir, &active_set_ids(), GLOBAL_MAX_CAPTURE_FILES, GLOBAL_MAX_CAPTURE_BYTES)
 }
 
 pub(super) fn reserve_segment(dir: &Path, set_id: u64, max_file_bytes: u64) -> io::Result<()> {
@@ -211,7 +211,7 @@ mod tests {
         let old_marker = write_file(dir, "0000000000000011-2-01.pcap.active", expired, 24);
         let orphan = write_file(dir, "0000000000000012-1-00.pcap.drops", expired, 8);
 
-        cleanup_captures(dir, &HashSet::from([0x10])).unwrap();
+        cleanup_captures(dir, || HashSet::from([0x10])).unwrap();
 
         assert!(active.exists());
         assert!(marker.exists());

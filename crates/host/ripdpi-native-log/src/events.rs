@@ -1,6 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, TryLockError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, TryLockError, Weak};
 
 use crossbeam_queue::ArrayQueue;
 
@@ -89,7 +89,48 @@ impl EventRing {
     }
 }
 
+// Registers owners only at session construction. Unscoped records stay in
+// their original process ring. A full queue can evict only its own records.
+#[derive(Default)]
+struct SessionQueues(Mutex<HashMap<String, Weak<EventQueue>>>);
+
+impl SessionQueues {
+    fn register(&self, id: &str, capacity: usize) -> SessionEvents {
+        let queue = Arc::new(EventQueue::bounded(capacity));
+        let mut queues = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        queues.retain(|_, queue| queue.strong_count() > 0);
+        queues.insert(id.to_owned(), Arc::downgrade(&queue));
+        SessionEvents(queue)
+    }
+
+    fn get(&self, id: &str) -> Option<Arc<EventQueue>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).get(id)?.upgrade()
+    }
+}
+
+/// A bounded queue owned by a single runtime. Dropping the owner releases
+/// its events. The registry retains only weak references to live queues.
+pub struct SessionEvents(Arc<EventQueue>);
+
+impl SessionEvents {
+    pub fn proxy(id: &str) -> Self {
+        let rings = &global_event_rings().inner;
+        rings.proxy_sessions.register(id, rings.proxy.sender.capacity().unwrap_or(1))
+    }
+
+    pub fn tunnel(id: &str) -> Self {
+        let rings = &global_event_rings().inner;
+        rings.tunnel_sessions.register(id, rings.tunnel.sender.capacity().unwrap_or(1))
+    }
+
+    pub fn drain(&self) -> Vec<NativeEventRecord> {
+        self.0.drain()
+    }
+}
+
 struct EventRingBuffersInner {
+    proxy_sessions: SessionQueues,
+    tunnel_sessions: SessionQueues,
     proxy: EventQueue,
     relay: EventQueue,
     warp: EventQueue,
@@ -275,6 +316,8 @@ impl EventRingBuffers {
     pub fn new(config: RingConfig) -> Self {
         Self {
             inner: Arc::new(EventRingBuffersInner {
+                proxy_sessions: SessionQueues::default(),
+                tunnel_sessions: SessionQueues::default(),
                 proxy: EventQueue::bounded(config.proxy_capacity),
                 relay: EventQueue::bounded(config.relay_capacity),
                 warp: EventQueue::bounded(config.warp_capacity),
@@ -334,6 +377,19 @@ impl EventRingBuffers {
 
     pub fn clear_diagnostics_for_session(&self, session_id: &str) {
         self.inner.diagnostics.clear_matching(|event| event.diagnostics_session_id.as_deref() == Some(session_id));
+    }
+
+    pub(crate) fn push_for_session(&self, ring: EventRing, session: Option<&str>, event: NativeEventRecord) {
+        let queue = session.and_then(|id| match ring {
+            EventRing::Proxy => self.inner.proxy_sessions.get(id),
+            EventRing::Tunnel => self.inner.tunnel_sessions.get(id),
+            _ => None,
+        });
+        if let Some(queue) = queue {
+            queue.push_drop_oldest_unrouted(event);
+        } else {
+            self.push(ring, event);
+        }
     }
 
     pub(crate) fn push(&self, ring: EventRing, event: NativeEventRecord) {
@@ -461,6 +517,23 @@ mod tests {
             peer_close_phase: None,
             carrier_disposition: None,
         }
+    }
+
+    #[test]
+    fn session_queues_isolate_overflow_and_keep_unowned_events_in_the_process_ring() {
+        let rings = EventRingBuffers::default();
+        let first = rings.inner.proxy_sessions.register("a", 1);
+        rings.push_for_session(EventRing::Proxy, Some("a"), event("first"));
+        let second = rings.inner.proxy_sessions.register("b", 1);
+        rings.push_for_session(EventRing::Proxy, Some("b"), event("evicted"));
+        rings.push_for_session(EventRing::Proxy, Some("b"), event("second"));
+        rings.push_for_session(EventRing::Proxy, None, event("unowned"));
+        assert_eq!(second.drain(), [event("second")]);
+        assert_eq!(first.drain(), [event("first")]);
+        assert!(second.drain().is_empty());
+        assert_eq!(rings.drain_proxy(), [event("unowned")]);
+        drop(first);
+        assert!(rings.inner.proxy_sessions.get("a").is_none());
     }
 
     #[test]

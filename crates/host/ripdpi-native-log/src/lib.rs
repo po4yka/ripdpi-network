@@ -6,7 +6,7 @@ mod tracing_layer;
 mod tests;
 
 pub use events::{
-    EventRingBuffers, NativeEventRecord, RelayEventDrain, RingConfig, clear_diagnostics_events,
+    EventRingBuffers, NativeEventRecord, RelayEventDrain, RingConfig, SessionEvents, clear_diagnostics_events,
     clear_diagnostics_events_for_session, clear_proxy_events, clear_relay_events, clear_relay_events_for_runtime,
     clear_tunnel_events, clear_warp_events, drain_diagnostics_events, drain_diagnostics_events_for_session,
     drain_proxy_events, drain_relay_events, drain_relay_events_for_runtime, drain_tunnel_events, drain_warp_events,

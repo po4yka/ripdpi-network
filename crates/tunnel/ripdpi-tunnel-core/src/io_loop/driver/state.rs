@@ -44,6 +44,7 @@ pub(in crate::io_loop) struct LoopState {
     pub(in crate::io_loop) next_udp_association_id: u64,
     pub(in crate::io_loop) pending_uid_packets: PendingUidPackets,
     pub(in crate::io_loop) dns_req_tx: Option<Sender<DnsRequest>>,
+    pub(in crate::io_loop) dns_worker: Option<tokio::task::JoinHandle<()>>,
     pub(in crate::io_loop) dns_resp_rx: Option<Receiver<DnsResponse>>,
     pub(in crate::io_loop) active_direct_dns_generation: Option<u64>,
     pub(in crate::io_loop) tun_read_buf: Vec<u8>,

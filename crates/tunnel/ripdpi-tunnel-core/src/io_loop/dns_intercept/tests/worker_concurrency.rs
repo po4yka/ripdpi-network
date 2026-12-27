@@ -85,7 +85,7 @@ async fn slow_upstream_lookup_does_not_block_later_queries() {
     )
     .unwrap();
     let cancel = CancellationToken::new();
-    let (req_tx, mut resp_rx) = spawn_dns_worker(resolver, cancel.clone(), Duration::from_secs(5));
+    let (req_tx, mut resp_rx, worker) = spawn_dns_worker(resolver, cancel.clone(), Duration::from_secs(5));
 
     req_tx.send(request(1001, "slow.test")).await.unwrap();
     req_tx.send(request(1002, "fast.test")).await.unwrap();
@@ -110,4 +110,47 @@ async fn slow_upstream_lookup_does_not_block_later_queries() {
     assert_eq!(next.src.port(), 3000, "disconnected TCP callers must release the lookup slots");
     assert!(next.upstream.is_ok());
     cancel.cancel();
+    tokio::time::timeout(Duration::from_secs(1), worker).await.expect("join cancelled DNS lookups").unwrap();
+    assert!(req_tx.is_closed());
+    assert!(resp_rx.recv().await.is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn encrypted_dns_uses_one_query_budget_and_joins_inflight_requests_on_close() {
+    let blackhole = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let resolver = EncryptedDnsResolver::with_timeout(
+        EncryptedDnsEndpoint {
+            protocol: EncryptedDnsProtocol::Doq,
+            resolver_id: None,
+            host: "localhost".into(),
+            port: blackhole.local_addr().unwrap().port(),
+            tls_server_name: None,
+            bootstrap_ips: vec![Ipv4Addr::LOCALHOST.into()],
+            doh_url: None,
+            dnscrypt_provider_name: None,
+            dnscrypt_public_key: None,
+            odoh: None,
+        },
+        EncryptedDnsTransport::Direct,
+        Duration::from_secs(5),
+    )
+    .unwrap();
+    let budget = Duration::from_millis(100);
+    let (requests, mut responses, worker) = spawn_dns_worker(resolver, CancellationToken::new(), budget);
+    let start = tokio::time::Instant::now();
+    requests.send(request(10, "first.test")).await.unwrap();
+    let response = responses.recv().await.unwrap();
+    assert_eq!(response.resolver_error_kind, Some(ripdpi_dns_resolver::EncryptedDnsErrorKind::Timeout));
+    assert!(response.upstream.unwrap_err().contains("encrypted DNS query timed out"));
+    assert!(start.elapsed() <= budget + Duration::from_millis(1));
+
+    let (reply, mut client) = tokio::sync::oneshot::channel();
+    let mut second = request(11, "second.test");
+    second.tcp_reply = Some(reply);
+    requests.send(second).await.unwrap();
+    tokio::task::yield_now().await;
+    assert!(matches!(client.try_recv(), Err(tokio::sync::oneshot::error::TryRecvError::Empty)));
+    drop(responses);
+    tokio::time::timeout(Duration::from_millis(10), worker).await.unwrap().unwrap();
+    assert!(matches!(client.try_recv(), Err(tokio::sync::oneshot::error::TryRecvError::Closed)));
 }

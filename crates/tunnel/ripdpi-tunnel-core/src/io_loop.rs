@@ -61,7 +61,7 @@ const PENDING_LISTEN_TIMEOUT: Duration = Duration::from_secs(30);
 const PENDING_LISTEN_GC_INTERVAL: u32 = 100;
 
 /// How often (in loop iterations) to emit the TCP-retransmit-derived loss
-/// percentage via `TelemetryCallbacks::emit_loss_pct`. Kept at 100 to match the GC
+/// counts via `TelemetryCallbacks::emit_segment_loss`. Kept at 100 to match the GC
 /// interval — JNI overhead stays off the per-packet path.
 const LOSS_EMIT_INTERVAL: u32 = 100;
 

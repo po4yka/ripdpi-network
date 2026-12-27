@@ -25,7 +25,8 @@ use ripdpi_tunnel_core::PacketObserver;
 const MIN_FILE_BYTES: u64 = (PCAP_GLOBAL_HEADER_LEN + PCAP_PACKET_HEADER_LEN) as u64;
 mod storage;
 
-use storage::{GLOBAL_MAX_CAPTURE_BYTES, GLOBAL_MAX_CAPTURE_FILES, lock_storage, persist_drops, reserve_segment};
+pub(crate) use storage::lock_storage;
+use storage::{GLOBAL_MAX_CAPTURE_BYTES, GLOBAL_MAX_CAPTURE_FILES, persist_drops, reserve_segment};
 pub(crate) use storage::{cleanup_captures, list_captures};
 
 #[cfg(test)]
@@ -245,6 +246,13 @@ impl PcapCaptureSet {
 
     pub(crate) fn wait_finished(&self) -> bool {
         self.writer_thread.as_ref().is_none_or(|worker| wait_for_writer(worker, WRITER_STOP_TIMEOUT))
+    }
+
+    /// Close admission immediately. The writer waits for accepted callbacks
+    /// before it decides that the queue is empty.
+    pub(crate) fn retire(&self) {
+        self.admissions.state.fetch_or(ADMISSION_CLOSED, Ordering::AcqRel);
+        self.stop.store(true, Ordering::Release);
     }
 
     pub(crate) fn request_stop(&self) {
@@ -469,8 +477,14 @@ impl CaptureWriter {
                     break;
                 }
             }
-            if !rotates || (self.stop.load(Ordering::Acquire) && progress.pending.is_none() && self.queue.is_empty()) {
+            if !rotates {
                 break;
+            }
+            if self.stop.load(Ordering::Acquire) && progress.pending.is_none() {
+                self.admission.0.close_and_wait();
+                if self.queue.is_empty() {
+                    break;
+                }
             }
         }
 
@@ -523,8 +537,12 @@ impl CaptureWriter {
                 }
                 None => {
                     // The empty pop could precede the last admitted producer.
-                    if self.stop.load(Ordering::Acquire) && self.queue.is_empty() {
-                        break;
+                    if self.stop.load(Ordering::Acquire) {
+                        self.admission.0.close_and_wait();
+                        if self.queue.is_empty() {
+                            break;
+                        }
+                        continue;
                     }
                     thread::sleep(Duration::from_millis(50));
                 }

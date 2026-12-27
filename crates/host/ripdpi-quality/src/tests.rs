@@ -279,3 +279,22 @@ proptest! {
         prop_assert!(snap.jitter_ms < 100_000);
     }
 }
+
+#[test]
+fn loss_is_weighted_by_segment_count_and_idle_polls_do_not_refresh_it() {
+    let clock = Arc::new(ManualClock::new(100));
+    let window = QualityWindow::with_clock(TransportKind::TcpTunnel, clock.clone());
+    window.record_segment_loss(1, 2);
+    clock.advance(1_000);
+    window.record_segment_loss(0, 98);
+    assert!((window.snapshot().unwrap().loss_pct - 1.0).abs() < f32::EPSILON);
+    clock.advance(60_000);
+    window.record_segment_loss(0, 0);
+    assert!(window.snapshot().is_none());
+    assert!((window.snapshot_series().unwrap().loss_pct - 1.0).abs() < f32::EPSILON);
+    clock.advance(900_000);
+    window.record_segment_loss(0, 0);
+    assert!(window.snapshot_series().is_none());
+    window.record_segment_loss(0, 100);
+    assert!(window.snapshot().unwrap().loss_pct.abs() < f32::EPSILON);
+}

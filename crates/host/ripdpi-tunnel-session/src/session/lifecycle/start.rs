@@ -32,6 +32,7 @@ pub fn start_session(handle: TunnelSessionId, tun_fd: i32) -> Result<(), Session
             drop(owned_fd);
             return Err(SessionError::illegal_state(message));
         }
+        session.telemetry.begin_run();
         *state = TunnelSessionState::Starting { cancel: cancel.clone() };
     }
 

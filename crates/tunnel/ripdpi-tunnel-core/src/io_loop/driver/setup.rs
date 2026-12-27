@@ -57,7 +57,7 @@ pub(in crate::io_loop) fn setup_io_loop(
     let runtime = build_loop_runtime(&config, proxy_sockaddr, auth, mapdns_runtime, split_dns_policy)?;
 
     let (udp_tx, udp_rx) = mpsc::channel(256);
-    let (dns_req_tx, dns_resp_rx) = build_dns_worker(&config, &cancel)?;
+    let (dns_req_tx, dns_resp_rx, dns_worker) = build_dns_worker(&config, &cancel)?;
     let mtu = config.tunnel.mtu as usize;
     device.set_tun_queue_drop_stats(Arc::clone(&stats));
 
@@ -84,6 +84,7 @@ pub(in crate::io_loop) fn setup_io_loop(
         pending_uid_packets: PendingUidPackets::new(mtu + 64),
         dns_req_tx,
         dns_resp_rx,
+        dns_worker,
         active_direct_dns_generation: None,
         tun_read_buf: vec![0u8; mtu + 64],
         retransmit_tracker: RetransmitTracker::new(),

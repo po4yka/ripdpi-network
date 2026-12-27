@@ -1,6 +1,5 @@
 use std::sync::atomic::Ordering;
 
-use ripdpi_native_log::drain_tunnel_events;
 use ripdpi_telemetry::LatencyDistributions;
 use ripdpi_tunnel_core::DnsStatsSnapshot;
 
@@ -17,13 +16,14 @@ impl TunnelTelemetryState {
     ) -> NativeRuntimeSnapshot {
         let running = self.running.load(Ordering::Relaxed);
         let dns_resolution = self.dns_histogram.snapshot();
+        let last_error = self.last_error.load_full();
         NativeRuntimeSnapshot {
             source: "tunnel".to_string(),
             schema_version: SNAPSHOT_SCHEMA_VERSION,
             state: if running { "running".to_string() } else { "idle".to_string() },
-            health: match (running, self.total_errors.load(Ordering::Relaxed)) {
+            health: match (running, last_error.is_some()) {
                 (false, _) => "idle".to_string(),
-                (true, 0) => "healthy".to_string(),
+                (true, false) => "healthy".to_string(),
                 (true, _) => "degraded".to_string(),
             },
             active_sessions: u64::from(running),
@@ -60,7 +60,7 @@ impl TunnelTelemetryState {
             confirm_good_dpi_evidence: None,
             last_target: None,
             last_host: dns_stats.last_host,
-            last_error: self.last_error.load().as_ref().map(|a| (**a).clone()),
+            last_error: last_error.as_deref().cloned(),
             dns_queries_total: dns_stats.dns_queries_total,
             dns_cache_hits: dns_stats.dns_cache_hits,
             dns_cache_misses: dns_stats.dns_cache_misses,
@@ -75,7 +75,7 @@ impl TunnelTelemetryState {
             last_dns_host: dns_stats.last_dns_host,
             last_dns_error: dns_stats.last_dns_error,
             tunnel_stats: traffic_stats.into(),
-            native_events: drain_tunnel_events().into_iter().map(NativeRuntimeEvent::from).collect(),
+            native_events: self.events.drain().into_iter().map(NativeRuntimeEvent::from).collect(),
             latency_distributions: LatencyDistributions { dns_resolution, ..Default::default() }.into_option(),
             connection_quality: self.quality_window.snapshot(),
             captured_at: super::time::now_ms(),

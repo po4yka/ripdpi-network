@@ -65,8 +65,9 @@ where
             return;
         };
 
-        self.buffers.push(
+        self.buffers.push_for_session(
             ring,
+            visitor.session.as_deref(),
             NativeEventRecord {
                 source: visitor.source().unwrap_or_else(|| metadata.target().to_string()),
                 level: metadata.level().as_str().to_ascii_lowercase(),
@@ -97,6 +98,7 @@ where
 
 #[derive(Clone, Default)]
 struct InheritedEventFields {
+    session: Option<String>,
     ring: Option<String>,
     subsystem: Option<String>,
     source: Option<String>,
@@ -108,6 +110,7 @@ struct InheritedEventFields {
 impl From<&MessageFieldFormatter> for InheritedEventFields {
     fn from(visitor: &MessageFieldFormatter) -> Self {
         Self {
+            session: visitor.session.clone(),
             ring: visitor.ring.clone(),
             subsystem: visitor.subsystem.clone(),
             source: visitor.source.clone(),
@@ -283,6 +286,9 @@ impl MessageFieldFormatter {
     }
 
     fn inherit(&mut self, inherited: &InheritedEventFields) {
+        if inherited.session.is_some() {
+            self.session.clone_from(&inherited.session);
+        }
         if inherited.ring.is_some() {
             self.ring.clone_from(&inherited.ring);
         }

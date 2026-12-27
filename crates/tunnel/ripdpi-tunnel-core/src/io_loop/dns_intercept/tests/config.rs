@@ -139,6 +139,32 @@ fn active_split_dns_forces_encrypted_resolver_through_socks5() {
 }
 
 #[test]
+fn encrypted_dns_validation_matches_the_effective_transport_before_startup() {
+    for explicit in [false, true] {
+        for split in [false, true] {
+            for protocol in [" DoQ ", "doh"] {
+                let mut mapdns = mapdns_config(16);
+                mapdns.encrypted_dns_protocol = Some(protocol.into());
+                mapdns.encrypted_dns_host = Some("dns.example.test".into());
+                mapdns.encrypted_dns_port = Some(853);
+                mapdns.encrypted_dns_bootstrap_ips = vec!["192.0.2.53".into()];
+                mapdns.route_dns_through_socks5 = explicit;
+                let mut config = tunnel_config_with_mapdns(Some(mapdns.clone()));
+                config.split_dns_policy = split.then(empty_split_dns_policy);
+                let via_socks = mapdns_resolver_transport(&config, &mapdns) != EncryptedDnsTransport::Direct;
+                assert_eq!(via_socks, explicit || split);
+                if protocol == " DoQ " && via_socks {
+                    let error = config.validate().expect_err("must reject before adopting the TUN descriptor");
+                    assert!(error.to_string().contains("DoQ over SOCKS5 is not supported"));
+                } else {
+                    config.validate().unwrap();
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn active_split_dns_rejects_doq_over_socks_at_startup() {
     let mut mapdns = mapdns_config(16);
     mapdns.encrypted_dns_protocol = Some("doq".to_string());

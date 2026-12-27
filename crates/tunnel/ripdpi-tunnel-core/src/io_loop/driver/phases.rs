@@ -91,8 +91,7 @@ pub(in crate::io_loop) fn poll_smoltcp(state: &mut LoopState) {
     reconcile_pending_listeners(&mut state.pending_listens, &state.socket_set);
 }
 
-/// Emit the current retransmit-derived loss percentage via
-/// `TelemetryCallbacks::emit_loss_pct` every `LOSS_EMIT_INTERVAL` loop iterations.
+/// Emit counts from non-empty intervals every `LOSS_EMIT_INTERVAL` iterations.
 /// Synchronous, O(1). No `.await`, no per-packet logging.
 ///
 /// Cancel-safety: synchronous; cannot introduce cancel-safety issues.
@@ -102,7 +101,9 @@ pub(in crate::io_loop) fn emit_loss_sample(state: &mut LoopState) {
     }
     state.last_loss_emit_iteration = state.loop_iteration;
     let loss_pct = state.retransmit_tracker.current_loss_pct();
-    state.stats.callbacks.emit_loss_pct(loss_pct);
+    if let Some((retransmits, segments)) = state.retransmit_tracker.take_interval() {
+        state.stats.callbacks.emit_segment_loss(retransmits, segments, loss_pct);
+    }
 }
 
 pub(in crate::io_loop) fn admit_tcp_sessions(state: &mut LoopState) {
@@ -245,6 +246,35 @@ mod tests {
 
         assert_eq!(seen_packets.lock().expect("seen packets")[0], packet);
         assert_eq!(state.device.rx_queue.front().expect("smoltcp packet"), &packet);
+    }
+
+    #[test]
+    fn loss_emission_skips_idle_intervals_and_keeps_both_observers_in_sync() {
+        let mut state = test_loop_state(Box::new(RecordingEgressHandler::new(false, Arc::default())));
+        let counts = Arc::new(Mutex::new(Vec::new()));
+        let percentages = Arc::new(Mutex::new(Vec::new()));
+        let observed = Arc::clone(&counts);
+        state.stats.callbacks.set_segment_loss_observer(Arc::new(move |lost, total| {
+            observed.lock().unwrap().push((lost, total));
+        }));
+        let observed = Arc::clone(&percentages);
+        state.stats.callbacks.set_loss_observer(Arc::new(move |pct| observed.lock().unwrap().push(pct)));
+        let mut packet = ipv4_tcp_packet(12345, 443);
+        packet.push(1);
+        packet[2..4].copy_from_slice(&41u16.to_be_bytes());
+        fill_ipv4_checksum(&mut packet);
+        state.retransmit_tracker.observe(&packet);
+        state.retransmit_tracker.observe(&packet);
+        for _ in 0..2 {
+            state.loop_iteration += LOSS_EMIT_INTERVAL;
+            emit_loss_sample(&mut state);
+        }
+        packet[24..28].copy_from_slice(&1u32.to_be_bytes());
+        state.retransmit_tracker.observe(&packet);
+        state.loop_iteration += LOSS_EMIT_INTERVAL;
+        emit_loss_sample(&mut state);
+        assert_eq!(*counts.lock().unwrap(), [(1, 2), (0, 1)]);
+        assert_eq!(*percentages.lock().unwrap(), [50.0, 0.0]);
     }
 
     #[test]
@@ -966,6 +996,7 @@ mod tests {
             pending_uid_packets: PendingUidPackets::new(1564),
             dns_req_tx: None,
             dns_resp_rx: None,
+            dns_worker: None,
             active_direct_dns_generation: None,
             tun_read_buf: vec![0u8; 1500],
             retransmit_tracker: RetransmitTracker::new(),

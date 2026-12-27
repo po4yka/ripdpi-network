@@ -22,6 +22,7 @@ pub(crate) use types::NativeRuntimeSnapshot;
 
 pub(crate) struct TunnelTelemetryState {
     session_id: String,
+    events: ripdpi_native_log::SessionEvents,
     log_scope: String,
     log_context: Option<TunnelLogContext>,
     running: AtomicBool,
