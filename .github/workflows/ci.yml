@@ -53,7 +53,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Install the Android toolchain and Android 14 image
         run: |
-          sdkmanager "ndk;30.0.16248370" "cmake;3.22.1" "system-images;android-34;default;x86_64" emulator platform-tools
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;30.0.16248370" "cmake;3.22.1" "system-images;android-34;default;x86_64" emulator platform-tools
           sudo setfacl -m "u:$USER:rw" /dev/kvm
       - name: Build the ARM64 profile and test DoQ on Android x86_64
         run: bash ci/android.sh
