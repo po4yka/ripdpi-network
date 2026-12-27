@@ -142,9 +142,6 @@ pub async fn run_packet_tunnel(
     start(config, || Ok(port), cancel, stats, None, on_ready).await
 }
 
-/// Use the numeric server route from the packet configuration for all relay
-/// connections. DNS stays on the same packet path. Never open a SOCKS listener.
-///
 /// # Cancel safety:
 /// NOT cancel-safe: signal cancellation and await shutdown before releasing the peer.
 pub async fn run_packet_tunnel_with_relay(

@@ -260,7 +260,6 @@ pub struct TrojanClientConfig {
 }
 
 impl TrojanClientConfig {
-    /// Check the peer identity before a packet worker announces readiness.
     pub fn normalized_server_name(&self) -> Result<String, TrojanError> {
         ripdpi_tls_profiles::normalize_server_name(&self.server_name)
             .map_err(|error| TrojanError::TlsConfig(error.to_string()))
