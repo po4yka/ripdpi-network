@@ -190,8 +190,6 @@ impl RuntimeState {
         }
     }
 
-    /// The stop bit and admission share one atomic transition. Never hold a
-    /// lock across a readiness observer, which can call stop synchronously.
     pub(super) fn mark_running(&self) -> bool {
         self.lifecycle.compare_exchange(0, RUNNING, Ordering::SeqCst, Ordering::SeqCst).is_ok()
     }

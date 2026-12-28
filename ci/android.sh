@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Run on a Linux CI host with the Android SDK. Only the disposable AVD receives the test.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${ANDROID_HOME:?Android SDK required}"

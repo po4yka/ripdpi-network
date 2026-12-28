@@ -367,7 +367,6 @@ async fn doq_connect_failure_demotes_only_that_resolver_until_ttl_expires() {
 
 #[tokio::test(start_paused = true)]
 async fn doq_local_dial_error_stays_local_during_and_after_backoff() {
-    // Quinn rejects the unspecified peer synchronously before any network attempt.
     let endpoint =
         EncryptedDnsEndpoint { bootstrap_ips: vec![Ipv4Addr::UNSPECIFIED.into()], ..doq_endpoint("localhost") };
     let pool = ResolverPoolBuilder::new().add_endpoint(endpoint, EncryptedDnsTransport::Direct).build().unwrap();

@@ -239,7 +239,6 @@ pub(super) fn forward_datagram(
                 state.control.observe(RuntimeEvent::ApplicationTraffic { sent: payload.len() as u64, received: 0 })
             }
             Ok(false) | Err(_) => {
-                // The remainder cannot form a complete flight on its own.
                 state.control.adaptive().discard_evolver_attempt(entry.evolution_attempt.take());
                 flow_state.remove(&key);
                 return Ok(());

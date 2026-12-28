@@ -1,7 +1,6 @@
 use std::sync::atomic::Ordering;
-use std::time::Instant;
 
-use crate::types::{ScanCompletionKind, ScanReportDisposition, ScanTerminationReason};
+use crate::types::{ScanCompletionKind, ScanReportDisposition};
 
 use super::super::reaper::WORKER_REAPER;
 use super::super::wire_json::{passive_events_to_json, progress_to_json, report_to_json};
@@ -9,25 +8,6 @@ use super::super::worker::join_finished_worker_locked;
 use super::MonitorSession;
 
 impl MonitorSession {
-    pub fn cancel_scan(&self) {
-        let control = self.scan_control.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.cancel_locked(&control);
-    }
-
-    fn cancel_locked(&self, control: &super::ScanControl) {
-        let reason = if control.deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-            ScanTerminationReason::DeadlineExceeded
-        } else {
-            ScanTerminationReason::UserCancelled
-        };
-        if let Ok(mut cancellation_reason) = self.cancellation_reason.lock()
-            && cancellation_reason.is_none()
-        {
-            *cancellation_reason = Some(reason);
-        }
-        self.cancel.store(true, Ordering::Release);
-    }
-
     pub fn poll_progress_json(&self) -> Result<Option<String>, String> {
         let shared = self.lock_shared_state_recovering();
         progress_to_json(shared.progress.as_ref())

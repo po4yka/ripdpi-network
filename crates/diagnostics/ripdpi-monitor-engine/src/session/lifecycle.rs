@@ -1,7 +1,7 @@
 mod reporting;
 mod start;
 
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -36,6 +36,25 @@ pub struct MonitorSession {
 }
 
 impl MonitorSession {
+    pub fn cancel_scan(&self) {
+        let control = self.scan_control.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.cancel_locked(&control);
+    }
+
+    fn cancel_locked(&self, control: &ScanControl) {
+        let reason = if control.deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            ScanTerminationReason::DeadlineExceeded
+        } else {
+            ScanTerminationReason::UserCancelled
+        };
+        if let Ok(mut cancellation_reason) = self.cancellation_reason.lock()
+            && cancellation_reason.is_none()
+        {
+            *cancellation_reason = Some(reason);
+        }
+        self.cancel.store(true, Ordering::Release);
+    }
+
     pub fn new() -> Self {
         Self::with_parts(None, Arc::new(NoopMonitorPlatformBridge), Arc::new(UnavailableCandidateRuntimeLauncher))
     }

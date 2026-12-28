@@ -89,8 +89,6 @@ impl EventRing {
     }
 }
 
-// Registers owners only at session construction. Unscoped records stay in
-// their original process ring. A full queue can evict only its own records.
 #[derive(Default)]
 struct SessionQueues(Mutex<HashMap<String, Weak<EventQueue>>>);
 
@@ -108,8 +106,6 @@ impl SessionQueues {
     }
 }
 
-/// A bounded queue owned by a single runtime. Dropping the owner releases
-/// its events. The registry retains only weak references to live queues.
 pub struct SessionEvents(Arc<EventQueue>);
 
 impl SessionEvents {

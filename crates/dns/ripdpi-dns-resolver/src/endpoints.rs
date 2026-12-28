@@ -8,7 +8,6 @@ pub use catalog::bootstrap_ips_for_resolver;
 pub use fallback::build_fallback_encrypted_dns_endpoints;
 pub use parse::{encrypted_dns_protocol, parse_bootstrap_ips, parse_url_host};
 
-/// Limit metric cardinality to the built-in resolver catalog and one custom bucket.
 pub(crate) fn metric_resolver_id(endpoint: &crate::EncryptedDnsEndpoint) -> &'static str {
     let Some(id) = endpoint.resolver_id.as_deref() else { return "custom" };
     let built_in = catalog::resolver_catalog_entry(id);

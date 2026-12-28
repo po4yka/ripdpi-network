@@ -15,7 +15,6 @@ pub(super) fn note_udp_first_response_success(
     }
 
     let payload = entry.pending_payload();
-    // Progress on an ordinary UDP exchange proves nothing about QUIC.
     if entry.session.has_sent_initial() {
         state.control.direct_path().note_quic_success(entry.host.as_deref(), &entry.target_candidates);
     }
@@ -292,7 +291,6 @@ mod tests {
             policy_memory: &mut Default::default(),
             last_feedback_id: &mut 0,
         };
-        // The first datagram fits. The next exceeds the IP maximum and cannot be sent.
         let held = vec![b"prefix".to_vec(), vec![1; 65536]];
         forward_datagram(
             &relay,

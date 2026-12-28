@@ -83,8 +83,6 @@ impl PacketIo for PacketFd {
             return Ok(n);
         }
 
-        // One readv consumes one packet. Use the caller's slice first so the
-        // normal path needs no copy. Keep both parts for a larger retry.
         let capacity = packet.len();
         if capacity >= MAX_PACKET {
             return self.read_packet(|mut file| file.read(packet));

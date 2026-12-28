@@ -114,7 +114,6 @@ impl EncryptedDnsResolver {
         if let Some((failed_at, error)) = &state.connect_failure
             && failed_at.elapsed() < DOQ_CONNECT_FAILURE_BACKOFF
         {
-            // Preserve local setup failures. A retry during backoff has no new network evidence.
             return Err(error.clone());
         }
         let server_name = self.inner.endpoint.tls_server_name.as_deref().unwrap_or(&self.inner.endpoint.host);

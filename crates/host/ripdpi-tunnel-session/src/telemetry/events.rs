@@ -7,7 +7,6 @@ use ripdpi_tunnel_core::{Stats, TcpConnectObservation};
 use super::TunnelTelemetryState;
 
 impl TunnelTelemetryState {
-    /// Reset this run before the worker can report errors or observations.
     pub(crate) fn begin_run(&self) {
         self.last_error.store(None);
         self.quality_window.reset();

@@ -381,7 +381,6 @@ impl EncryptedDnsResolver {
         self.exchange_blocking_with_metadata(query_bytes).map(|success| success.response_bytes)
     }
 
-    /// Public endpoint identity. A DoH URL can carry credentials in its path or query.
     pub fn endpoint_label(&self) -> String {
         let endpoint = &self.inner.endpoint;
         if endpoint.protocol == EncryptedDnsProtocol::Doh {

@@ -264,7 +264,6 @@ pub(crate) fn validate_backend_config(config: &ResolvedRelayRuntimeConfig, backe
     Ok(())
 }
 
-/// Run checks that need no backend before any MASQUE DNS lookup.
 pub(crate) fn validate_startup_config(config: &ResolvedRelayRuntimeConfig) -> io::Result<u16> {
     // The SOCKS listener is meant only for this app's own clients: they present
     // the per-session RFC 1929 credentials when the config carries them. A

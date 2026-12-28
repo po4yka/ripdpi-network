@@ -109,7 +109,40 @@ The consumer owns the timestamp, counters and session lifetime.
   events without a registered owner. Error totals include all starts of a
   handle. Health and link quality describe the current run.
 
+- Run the platform callback without the monitor locks. Check for teardown
+  again under the worker lock before you publish the worker. A readiness
+  observer can also request a stop before startup returns.
+- Keep one event queue per runtime. A full queue can evict only its own
+  records. Reset the run before the worker can publish an observation.
+- Close packet capture admission before you drain accepted callbacks.
+  Reserve the directory until the writer finishes. Sample active IDs under
+  the storage lock before pruning. Release the lock before you wait for the
+  writer to rename the file.
+- Cache a DNS batch only after all queries finish. A zero TTL permits use
+  in the original transaction only. A private DoH path can select a different
+  resolver at the same origin. A retry during DoQ backoff preserves the
+  original failure.
+- Keep the SOCKS authority on a TCP retry. On Darwin, read buffered bytes
+  after both peers send FIN even if the receive timeout option fails.
+- Use one setup worker per pending UDP flow. Queue datagrams in order
+  within the flow limit. Keep other sockets active during SOCKS5 setup.
+  If the worker pool is full, keep the current socket and drop the new
+  request. Do not send it through the current socket.
+- Replay only verified QUIC Initial packets for the same connection and
+  version. Keep the original deadline across retries. Discard the whole
+  flight if it exceeds the byte limit. A new endpoint needs new response
+  evidence. An ordinary UDP reply does not confirm a QUIC exchange.
+- Read a TUN packet in one operation. Retain both parts if the caller needs
+  a larger buffer. Weight TCP loss by the number of segments in each
+  interval. Idle intervals do not contribute a sample.
+
 ## Additional checks
+
+The Android check uses a disposable emulator. The iOS consumer resolves
+its lock file offline and rejects new dependencies. The API check uses
+the same paths as the application. The peer check takes only the test
+scripts from the pinned application revision. It builds this checkout
+and rejects missing or duplicate test results.
 
 Run `python3 ci/check-waivers.py` and
 `cargo deny --locked --all-features check advisories licenses sources`.

@@ -5,7 +5,6 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-# Match the canonical paths in the consumer's check_rust_api_snapshots.py.
 PATHS = {
     "alloc::rcs::arc::Arc": "alloc::sync::Arc",
     "core::io::error::ErrorKind": "std::io::error::ErrorKind",
