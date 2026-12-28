@@ -790,6 +790,9 @@ impl Connection {
             // https://tools.ietf.org/html/draft-ietf-quic-transport-34#section-14.1
             pad_datagram |=
                 space_id == SpaceId::Initial && (self.side.is_client() || ack_eliciting);
+            pad_datagram |= space_id == SpaceId::Handshake
+                && self.side.is_client()
+                && self.config.pad_to_mtu;
 
             if close {
                 trace!("sending CONNECTION_CLOSE");
@@ -926,8 +929,9 @@ impl Connection {
             // path MTU.
             // Loss probes are the only packets for which we might grow `buf_capacity`
             // by less than `segment_size`.
-            if pad_datagram_to_mtu && buf_capacity >= datagram_start + segment_size {
-                builder.pad_to(segment_size as u16);
+            if pad_datagram_to_mtu {
+                let limit = (buf_capacity - datagram_start).min(segment_size);
+                builder.pad_to(limit as u16);
             }
 
             let last_packet_number = builder.exact_number;
