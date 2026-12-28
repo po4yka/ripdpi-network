@@ -14,6 +14,19 @@ pub(super) struct ResolverCatalogEntry {
     pub tls_server_name: Option<&'static str>,
 }
 
+pub(crate) fn metric_resolver_id(endpoint: &EncryptedDnsEndpoint) -> &'static str {
+    let Some(id) = endpoint.resolver_id.as_deref() else { return "custom" };
+    let built_in = resolver_catalog_entry(id);
+    if id == built_in.resolver_id
+        && endpoint.host == built_in.host
+        && (endpoint.protocol != EncryptedDnsProtocol::Doh || endpoint.doh_url.as_deref() == Some(built_in.doh_url))
+    {
+        built_in.resolver_id
+    } else {
+        "custom"
+    }
+}
+
 pub fn bootstrap_ips_for_resolver(resolver_id: &str) -> Vec<IpAddr> {
     match resolver_id {
         "cloudflare" => vec![IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), IpAddr::V4(Ipv4Addr::new(1, 0, 0, 1))],

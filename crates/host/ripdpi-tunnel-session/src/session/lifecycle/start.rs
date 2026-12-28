@@ -24,7 +24,6 @@ pub fn start_session(handle: TunnelSessionId, tun_fd: i32) -> Result<(), Session
 
     let cancel = Arc::new(CancellationToken::new());
     let stats = Arc::new(Stats::new());
-    session.telemetry.observe_stats(&stats);
 
     {
         let mut state = session.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -32,7 +31,7 @@ pub fn start_session(handle: TunnelSessionId, tun_fd: i32) -> Result<(), Session
             drop(owned_fd);
             return Err(SessionError::illegal_state(message));
         }
-        session.telemetry.begin_run();
+        session.telemetry.begin_run(&stats);
         *state = TunnelSessionState::Starting { cancel: cancel.clone() };
     }
 

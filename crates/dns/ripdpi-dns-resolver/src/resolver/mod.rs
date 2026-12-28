@@ -274,7 +274,7 @@ impl EncryptedDnsResolver {
         let label = self.endpoint_label();
         metrics::histogram!(
             "ripdpi_dns_resolution_duration_seconds",
-            "resolver_id" => crate::endpoints::metric_resolver_id(&self.inner.endpoint),
+            "resolver_id" => crate::catalog::metric_resolver_id(&self.inner.endpoint),
             "protocol" => protocol_str.to_string(),
         )
         .record(elapsed.as_secs_f64());

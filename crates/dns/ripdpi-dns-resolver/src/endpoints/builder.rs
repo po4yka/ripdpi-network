@@ -1,10 +1,10 @@
 use crate::{EncryptedDnsEndpoint, EncryptedDnsProtocol};
 
-use super::catalog::{
+use super::parse::{encrypted_dns_protocol, parse_bootstrap_ips, parse_url_host};
+use crate::catalog::{
     DEFAULT_DOH_HOST, DEFAULT_DOH_URL, bootstrap_strings_for_resolver, default_port, resolver_catalog_entry,
     resolver_entry_endpoint,
 };
-use super::parse::{encrypted_dns_protocol, parse_bootstrap_ips, parse_url_host};
 
 #[derive(Clone, Copy, Default)]
 pub struct EncryptedDnsEndpointSpec<'a> {

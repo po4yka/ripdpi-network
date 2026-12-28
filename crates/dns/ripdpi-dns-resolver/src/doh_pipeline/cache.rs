@@ -33,6 +33,10 @@ impl ReceivedRecord {
         self.record.min_ttl_secs.map(|ttl| self.received_at + Duration::from_secs(u64::from(ttl)))
     }
 
+    fn valid_for_original_lookup(&self, now: Instant) -> bool {
+        self.record.min_ttl_secs == Some(0) || self.expires_at().is_none_or(|expiry| expiry > now)
+    }
+
     pub(super) fn has_address(&self) -> bool {
         matches!(self.record.record_type, DohBatchRecordType::A | DohBatchRecordType::Aaaa)
             && extract_ip_answer_records(&self.record.response_bytes).is_ok_and(|answers| !answers.is_empty())
@@ -106,9 +110,7 @@ impl LookupCache {
     pub(super) fn complete(&self, domain: &str, mut batch: ReceivedBatch) -> Result<DohBatchLookup, EncryptedDnsError> {
         let now = Instant::now();
         let cacheable = batch.expires_at().is_some_and(|expiry| expiry > now);
-        batch.records.retain(|record| {
-            record.record.min_ttl_secs == Some(0) || record.expires_at().is_none_or(|expiry| expiry > now)
-        });
+        batch.records.retain(|record| record.valid_for_original_lookup(now));
         if !batch.records.iter().any(ReceivedRecord::has_address) {
             return Err(EncryptedDnsError::NoAnswer);
         }

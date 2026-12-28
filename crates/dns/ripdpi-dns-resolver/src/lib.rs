@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod catalog;
 mod dnscrypt;
 mod doh_pipeline;
 mod endpoints;

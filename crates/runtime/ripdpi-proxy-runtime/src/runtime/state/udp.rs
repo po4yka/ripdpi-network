@@ -1,4 +1,5 @@
 use super::*;
+use ripdpi_proxy_runtime_adapter::model::config::UdpGroupSettings;
 use ripdpi_proxy_runtime_adapter::model::session::udp_payload_classifier;
 use ripdpi_proxy_runtime_adapter::model::socks::udp_packet_parser;
 
@@ -64,14 +65,18 @@ impl UdpContext {
             return None;
         }
         let group = udp_group_settings_with(&self.group_settings, group_index)?;
-        Some(UdpFlowGroupPolicy {
+        Some(Self::group_policy(group, egress))
+    }
+
+    fn group_policy(group: UdpGroupSettings, egress: DestinationEgress) -> UdpFlowGroupPolicy {
+        UdpFlowGroupPolicy {
             socket: RuntimeUdpSocketSettings { bind_low_port: group.socket.bind_low_port },
             packet: runtime_udp_packet_settings(group.packet),
             source_rebind: RuntimeUdpSourceRebindPolicy { after_handshake: group.source_rebind.after_handshake },
             execution_family: group.execution_family,
             upstream_socks_addr: egress.select_upstream(group.upstream_socks_addr),
             connect_timeout: group.connect_timeout,
-        })
+        }
     }
     fn observes_quic(&self) -> bool {
         self.payload_classifier.observes_quic()
