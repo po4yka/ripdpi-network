@@ -3952,6 +3952,15 @@ fn min_mtu_does_not_pad_zero_rtt_batch_tail() {
 
 #[test]
 fn min_mtu_limits_application_loss_probes() {
+    check_application_loss_probe(&[42; 3000]);
+}
+
+#[test]
+fn pad_small_application_loss_probe_to_min_mtu() {
+    check_application_loss_probe(&[42; 49]);
+}
+
+fn check_application_loss_probe(payload: &[u8]) {
     let _guard = subscribe();
     const MIN_MTU: u16 = 1280;
     const MTU: u16 = 1452;
@@ -3972,13 +3981,12 @@ fn min_mtu_limits_application_loss_probes() {
     assert_eq!(pair.client.outbound[0].0.size, usize::from(MTU));
     pair.client.outbound.clear();
 
-    // Fill the loss probe with stream data to check the configured minimum MTU is the limit.
     pair.time = pair.client.next_wakeup().unwrap();
     let now = pair.time;
     let client = pair.client_conn_mut(client_ch);
     client.handle_timeout(now);
     let stream = client.streams().open(Dir::Uni).unwrap();
-    client.send_stream(stream).write(&[42; 3000]).unwrap();
+    client.send_stream(stream).write(payload).unwrap();
     let mut buf = Vec::new();
     let transmit = client.poll_transmit(now, 1, &mut buf).unwrap();
     assert_eq!(transmit.size, usize::from(MIN_MTU));
