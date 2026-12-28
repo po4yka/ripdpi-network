@@ -45,7 +45,7 @@ mod tests {
         let handle = create_session(&config.to_string()).unwrap();
         start_session(handle, tun.as_raw_fd()).unwrap();
 
-        for (index, label) in [b'a', b'b'].into_iter().enumerate() {
+        for (index, label) in b"ab".iter().copied().enumerate() {
             let mut packet = vec![
                 69, 0, 0, 52, 0, 1, 0, 0, 64, 17, 170, 111, 10, 0, 0, 2, 198, 18, 0, 53, 156, 187, 0, 53, 0, 32, 0, 0,
             ];

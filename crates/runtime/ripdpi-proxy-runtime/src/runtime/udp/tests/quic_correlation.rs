@@ -264,7 +264,7 @@ fn assert_neutral_expiry_and_fallback(request: &[u8], response: &[u8]) {
                 &key,
                 None,
                 Instant::now(),
-                &mut Default::default(),
+                &mut PendingSetups::default(),
             )
             .unwrap();
             let n = fallback.recv(&mut buffer).unwrap();
@@ -277,7 +277,7 @@ fn assert_neutral_expiry_and_fallback(request: &[u8], response: &[u8]) {
                 None,
                 Instant::now(),
                 &mut Vec::new(),
-                &mut Default::default(),
+                &mut PendingSetups::default(),
             )
             .unwrap();
             if new_connection {
@@ -345,7 +345,7 @@ fn dpi24_decoy_vn_does_not_suppress_expiry_after_follow_up() {
         None,
         Instant::now(),
         &mut Vec::new(),
-        &mut Default::default(),
+        &mut PendingSetups::default(),
     )
     .unwrap();
     let n = fallback.recv(&mut buffer).unwrap();
@@ -427,7 +427,7 @@ fn dpi24_failed_initial_write_falls_back_with_attempted_initial() {
         &key,
         None,
         Instant::now(),
-        &mut Default::default(),
+        &mut PendingSetups::default(),
     )
     .unwrap();
     let mut actual = [0; 2048];

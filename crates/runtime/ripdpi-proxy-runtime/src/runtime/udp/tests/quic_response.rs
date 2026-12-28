@@ -163,7 +163,7 @@ fn quic_retry_is_forwarded_and_only_initial_progress_trains_the_route() {
                 None,
                 now,
                 &mut Vec::new(),
-                &mut Default::default(),
+                &mut PendingSetups::default(),
             )
             .expect("Retry-only expiry is neutral");
             assert!(flows.is_empty());
@@ -348,7 +348,7 @@ fn assert_ambiguous_flow_policy(hard_error: bool) {
             &key,
             None,
             Instant::now(),
-            &mut Default::default(),
+            &mut PendingSetups::default(),
         )
         .unwrap();
         let mut actual = [0; 2048];
@@ -365,7 +365,7 @@ fn assert_ambiguous_flow_policy(hard_error: bool) {
         None,
         expiry,
         &mut Vec::new(),
-        &mut Default::default(),
+        &mut PendingSetups::default(),
     )
     .expect("expire ambiguous flow");
     assert!(flows.is_empty());

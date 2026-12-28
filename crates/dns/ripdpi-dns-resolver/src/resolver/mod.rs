@@ -384,12 +384,10 @@ impl EncryptedDnsResolver {
     pub fn endpoint_label(&self) -> String {
         let endpoint = &self.inner.endpoint;
         if endpoint.protocol == EncryptedDnsProtocol::Doh {
-            return endpoint
-                .doh_url
-                .as_deref()
-                .and_then(|value| url::Url::parse(value).ok())
-                .map(|url| format!("{}://{}", url.scheme(), &url[url::Position::BeforeHost..url::Position::AfterPort]))
-                .unwrap_or_else(|| "custom".to_string());
+            return endpoint.doh_url.as_deref().and_then(|value| url::Url::parse(value).ok()).map_or_else(
+                || "custom".to_string(),
+                |url| format!("{}://{}", url.scheme(), &url[url::Position::BeforeHost..url::Position::AfterPort]),
+            );
         }
         format!("{}:{}", endpoint.host, endpoint.port)
     }

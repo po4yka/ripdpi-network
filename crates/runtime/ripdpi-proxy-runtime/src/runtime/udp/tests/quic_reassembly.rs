@@ -40,7 +40,7 @@ fn split_quic_sni_reselects_the_udp_group_without_moving_the_upstream_port() {
                 &mut buffer,
                 &mut pinned,
                 UdpClientReceiveConfig {
-                    pending: &mut Default::default(),
+                    pending: &mut PendingSetups::default(),
                     running: Arc::new(AtomicBool::new(true)),
                     control_peer_ip: Ipv4Addr::LOCALHOST.into(),
                     requested_udp_source: client.local_addr().unwrap(),
@@ -94,7 +94,7 @@ fn split_quic_sni_reselects_the_udp_group_without_moving_the_upstream_port() {
             )
             .unwrap()
         );
-        for part in COALESCED.chunks_exact(600) {
+        for part in COALESCED.as_chunks::<600>().0 {
             let (n, _) = second.recv_from(&mut buffer).unwrap();
             assert_eq!(&buffer[..n], part);
         }
@@ -158,7 +158,7 @@ fn a_datagram_without_a_host_never_leaves_the_rule_server() {
                 &mut buffer,
                 &mut pinned,
                 UdpClientReceiveConfig {
-                    pending: &mut Default::default(),
+                    pending: &mut PendingSetups::default(),
                     running: Arc::new(AtomicBool::new(true)),
                     control_peer_ip: Ipv4Addr::LOCALHOST.into(),
                     requested_udp_source: client.local_addr().unwrap(),

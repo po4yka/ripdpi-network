@@ -177,6 +177,8 @@ pub struct PacketTap {
     pub packet_observer_present: AtomicBool,
 }
 
+type SegmentLossObserver = Arc<dyn Fn(u64, u64) + Send + Sync>;
+
 #[derive(Default)]
 pub struct TelemetryCallbacks {
     pub udp_failure_observer: Mutex<Option<Arc<dyn Fn(UdpFailure) + Send + Sync>>>,
@@ -195,7 +197,7 @@ pub struct TelemetryCallbacks {
     /// ripdpi-tunnel-core stays observer-pattern-agnostic.
     pub loss_observer: Mutex<Option<Arc<dyn Fn(f32) + Send + Sync>>>,
     /// Retransmit candidates and total segments from each non-empty interval.
-    pub segment_loss_observer: Mutex<Option<Arc<dyn Fn(u64, u64) + Send + Sync>>>,
+    pub segment_loss_observer: Mutex<Option<SegmentLossObserver>>,
 }
 
 impl Default for DnsStats {

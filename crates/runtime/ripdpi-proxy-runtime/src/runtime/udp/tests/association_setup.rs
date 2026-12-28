@@ -100,8 +100,9 @@ fn delayed_associate_keeps_other_udp_flows_live_and_queues_in_order() {
 
 #[test]
 fn saturated_setup_retains_the_active_socket_and_still_blocks_disallowed_routes() {
+    use super::super::client_receive::UdpPolicyMemory;
     use super::super::client_receive::{UdpClientReceiveConfig, forward_datagram};
-    use super::super::setup::{Datagram, MAX_SETUPS, PendingSetups};
+    use super::super::setup::{Datagram, MAX_SETUPS};
 
     let receiver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     receiver.set_nonblocking(true).unwrap();
@@ -147,7 +148,7 @@ fn saturated_setup_retains_the_active_socket_and_still_blocks_disallowed_routes(
         feedback_nonce: None,
         feedback_budget: super::super::remote_feedback::new_budget(),
         quic_hellos: &mut QuicClientHelloTracker::default(),
-        policy_memory: &mut Default::default(),
+        policy_memory: &mut UdpPolicyMemory::default(),
         last_feedback_id: &mut 0,
     };
     for name in ["proxied.test", "blocked.test"] {
