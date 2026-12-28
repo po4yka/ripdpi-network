@@ -75,7 +75,6 @@ mod tests {
 
     #[tokio::test]
     async fn failed_construction_records_error_and_stop_is_idempotent() {
-        // An executable is a regular file, so it cannot contain the data directory.
         let mut config = AppsScriptRuntimeConfig::from_json(
             r#"{"scriptIds":["script-id"],"authKey":"secret","listenPort":11980,"dataDir":"unused"}"#,
         )

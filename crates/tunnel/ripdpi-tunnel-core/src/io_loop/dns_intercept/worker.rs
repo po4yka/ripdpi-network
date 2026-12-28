@@ -15,8 +15,6 @@ pub(super) async fn resolve_request(
     let (upstream, resolver_error_kind, resolver_endpoint_label) = if let Some(route) = request.direct {
         (direct_dns::exchange(direct_exchanges, &request.query, route, timeout, 53).await, None, None)
     } else {
-        // A resolver can use its per-stage budget several times for bootstrap and TLS.
-        // Limit this caller's entire exchange without cancelling another caller's lookup.
         let (upstream, kind) = match tokio::time::timeout(timeout, resolver.exchange_with_metadata(&request.query))
             .await
         {

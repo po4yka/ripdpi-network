@@ -7,8 +7,6 @@ use std::time::Instant;
 
 use ripdpi_proxy_runtime_adapter::model::session::{OutboundProgress, SessionState};
 
-// Bound the whole replay flight to the previous one-datagram byte budget.
-// Once it overflows, never send a suffix to a fresh endpoint.
 const MAX_INITIAL_DATAGRAMS: usize = 64;
 const MAX_INITIAL_BYTES: usize = u16::MAX as usize;
 
@@ -113,8 +111,6 @@ impl UdpFlowSession {
     }
 
     pub(super) fn reset_for_replay(&mut self) {
-        // Correlation belongs to the new endpoint. The replay deadline
-        // belongs to the original flight, including all later fallbacks.
         let started = self.replay_started;
         self.reset_response_evidence();
         self.replay_started = started;
@@ -125,8 +121,6 @@ impl UdpFlowSession {
     }
 
     pub(super) fn initial_prefix(&self, now: Instant) -> Option<&[Vec<u8>]> {
-        // Allow one idle expiry plus scheduling slack. Unrelated activity
-        // must not keep an old flight eligible for replay indefinitely.
         let stale =
             self.replay_started.is_some_and(|start| now.saturating_duration_since(start) >= UDP_FLOW_IDLE_TIMEOUT * 2);
         (!self.replay_overflow && !stale).then_some(&self.initial_prefix)
@@ -167,8 +161,6 @@ impl UdpFlowSession {
         }
         let context = parse_quic_initial_response_context(payload)?;
         self.replay_started.get_or_insert(now);
-        // Retain only verified Initials for the current connection and version.
-        // Follow-up application data and concurrent connections must not be replayed.
         if let Some((previous, _)) = self.pending_initial.take() {
             let same_connection = self.pending_context.is_some_and(|index| {
                 self.quic_contexts[index].context.matches_connection(&context) && previous[1..5] == payload[1..5]

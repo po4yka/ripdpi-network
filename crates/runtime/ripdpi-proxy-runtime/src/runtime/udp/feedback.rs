@@ -15,7 +15,6 @@ pub(super) fn note_udp_first_response_success(
     }
 
     let payload = entry.pending_payload();
-    // Progress on an ordinary UDP exchange proves nothing about QUIC.
     if entry.session.has_sent_initial() {
         state.control.direct_path().note_quic_success(entry.host.as_deref(), &entry.target_candidates);
     }
@@ -260,9 +259,10 @@ mod tests {
 
     #[test]
     fn failed_held_write_does_not_count_bytes_or_forward_the_suffix() {
-        use crate::runtime::udp::client_receive::{UdpClientReceiveConfig, forward_datagram};
+        use crate::runtime::udp::client_receive::{UdpClientReceiveConfig, UdpPolicyMemory, forward_datagram};
         use crate::runtime::udp::flow::UdpClientPacket;
-        use crate::runtime::udp::setup::Datagram;
+        use crate::runtime::udp::setup::{Datagram, PendingSetups};
+        use ripdpi_proxy_runtime_adapter::udp_desync::QuicClientHelloTracker;
         use std::collections::HashMap;
         let sink = std::sync::Arc::new(RecordingLearnerSink::default());
         let state = RuntimeState::test_with_telemetry(RuntimeConfig::default(), Some(sink.clone()));
@@ -282,17 +282,16 @@ mod tests {
         let mut flows = HashMap::new();
         let mut config = UdpClientReceiveConfig {
             running: crate::sync::Arc::new(crate::sync::AtomicBool::new(true)),
-            pending: &mut Default::default(),
+            pending: &mut PendingSetups::default(),
             control_peer_ip: Ipv4Addr::LOCALHOST.into(),
             requested_udp_source: packet.sender,
             flow_limit: 1,
             feedback_nonce: None,
             feedback_budget: crate::runtime::udp::remote_feedback::new_budget(),
-            quic_hellos: &mut Default::default(),
-            policy_memory: &mut Default::default(),
+            quic_hellos: &mut QuicClientHelloTracker::default(),
+            policy_memory: &mut UdpPolicyMemory::default(),
             last_feedback_id: &mut 0,
         };
-        // The first datagram fits. The next exceeds the IP maximum and cannot be sent.
         let held = vec![b"prefix".to_vec(), vec![1; 65536]];
         forward_datagram(
             &relay,

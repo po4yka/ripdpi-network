@@ -169,8 +169,6 @@ impl<'a> FirstOutboundCoordinator<'a> {
                 )?;
             }
         }
-        // A retry can use another strategy, but it must keep an explicit exit.
-        // An opaque request also keeps the authority from the SOCKS handshake.
         let pinned_egress = (egress != DestinationEgress::Tunneled).then_some(egress);
         let retry_host = first_payload.host.as_ref().or(self.flow.host_hint.as_ref());
 

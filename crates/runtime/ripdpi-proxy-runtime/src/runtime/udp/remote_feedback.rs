@@ -16,7 +16,6 @@ const HISTORY_LIMIT: usize = 64;
 const RECORD_CHARGE: usize = 256;
 const ASSOCIATION_BUDGET: usize = 256 * 1024;
 
-// A pending setup can release the old flow from its worker thread.
 pub(super) type FeedbackBudget = Arc<AtomicUsize>;
 
 pub(super) fn new_budget() -> FeedbackBudget {

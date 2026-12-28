@@ -1,17 +1,10 @@
-//! Keep blocking SOCKS5 control setup off the association's datagram pump.
-//! Only one worker owns a given flow. The pump continues to service other
-//! sockets and buffers a bounded FIFO behind each outstanding selection.
-
 use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::thread::{Builder, JoinHandle};
-use std::time::Instant;
 
 use ripdpi_proxy_runtime_adapter::udp_desync::QuicClientHello;
 
-use super::feedback::note_udp_flow_timeout_failure;
 use super::flow::{UdpClientPacket, UdpFlowActivationState, UdpFlowKey};
-use super::flow_selection::try_advance_udp_preferred_target;
 use crate::runtime::state::RuntimeState;
 use crate::runtime_api::RuntimeEvent;
 use crate::sync::{Arc, AtomicBool, Ordering};
@@ -152,38 +145,6 @@ impl PendingSetups {
             }
         }
         Ok(None)
-    }
-
-    pub(super) fn advance(
-        &mut self,
-        state: &RuntimeState,
-        flows: &mut HashMap<UdpFlowKey, UdpFlowActivationState>,
-        key: &UdpFlowKey,
-        mut entry: UdpFlowActivationState,
-        protect_path: Option<&str>,
-        now: Instant,
-    ) -> io::Result<()> {
-        if entry.target_index + 1 < entry.target_candidates.len() && state.udp.may_use_socks(entry.destination_egress) {
-            let worker_state = state.clone();
-            let path = protect_path.map(str::to_owned);
-            let abandoned = entry.evolution_attempt;
-            if !self.start(state, key.clone(), entry.running.clone(), move || {
-                if try_advance_udp_preferred_target(&worker_state, path.as_deref(), &mut entry, now)? {
-                    return Ok(Some((entry, None)));
-                }
-                if entry.is_active(&worker_state) {
-                    note_udp_flow_timeout_failure(&worker_state, &entry)?;
-                }
-                Ok(None)
-            }) {
-                state.control.adaptive().discard_evolver_attempt(abandoned);
-            }
-        } else if try_advance_udp_preferred_target(state, protect_path, &mut entry, now)? {
-            flows.insert(key.clone(), entry);
-        } else {
-            note_udp_flow_timeout_failure(state, &entry)?;
-        }
-        Ok(())
     }
 }
 

@@ -248,8 +248,6 @@ impl PcapCaptureSet {
         self.writer_thread.as_ref().is_none_or(|worker| wait_for_writer(worker, WRITER_STOP_TIMEOUT))
     }
 
-    /// Close admission immediately. The writer waits for accepted callbacks
-    /// before it decides that the queue is empty.
     pub(crate) fn retire(&self) {
         self.admissions.state.fetch_or(ADMISSION_CLOSED, Ordering::AcqRel);
         self.stop.store(true, Ordering::Release);

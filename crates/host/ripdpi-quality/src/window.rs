@@ -249,7 +249,6 @@ impl QualityWindow {
         self.add_loss(Loss::percentage(loss_pct));
     }
 
-    /// Weight the interval by its actual segment count. An idle poll has no samples.
     pub fn record_segment_loss(&self, retransmits: u64, segments: u64) {
         if segments != 0 {
             self.add_loss(Loss { sum_milli: u128::from(retransmits.min(segments)) * 100_000, count: segments });

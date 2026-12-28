@@ -76,8 +76,6 @@ fn authenticated_udp_association_preserves_app_scope_in_its_worker() {
     echo.join().expect("join echo peer");
     assert!(telemetry.scoped_signals.lock().unwrap().is_empty(), "a plain echo does not confirm QUIC");
 
-    // A second flow on the same authenticated association must carry the
-    // application scope through an integrity-checked QUIC exchange.
     quic.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
     let mut frame = vec![0, 0, 0, 1, 127, 0, 0, 1];
     frame.extend_from_slice(&quic.local_addr().unwrap().port().to_be_bytes());
@@ -87,7 +85,6 @@ fn authenticated_udp_association_preserves_app_scope_in_its_worker() {
     let mut bytes = [0; 2048];
     let (n, from) = quic.recv_from(&mut bytes).unwrap();
     assert_eq!(&bytes[..n], ripdpi_packets::test_support::quic::RFC9001_CLIENT_INITIAL);
-    // Receiving the next request guarantees the previous response's feedback has run.
     assert!(telemetry.scoped_signals.lock().unwrap().is_empty());
     quic.send_to(ripdpi_packets::test_support::quic::RFC9001_SERVER_INITIAL, from).unwrap();
     frame.extend_from_slice(ripdpi_packets::test_support::quic::RFC9001_SERVER_INITIAL);

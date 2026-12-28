@@ -6,9 +6,6 @@ use std::time::{Duration, Instant};
 use crate::runtime::relay::half_close::IDLE_RELAY_DEADLINE;
 use crate::runtime::state::RuntimeState;
 
-// An HTTP preconnect can remain silent across several polls. Use the same
-// idle limit as the connected relay until either side supplies its first byte.
-// Once the client writes, the request assembler owns its own short deadline.
 const FIRST_OUTBOUND_POLL_INTERVAL: Duration = Duration::from_secs(60);
 
 /// How long a client may stay silent before a deferred TFO upstream is replaced. A deferred
@@ -163,8 +160,6 @@ fn read_first_client_payload_until(
 
 fn set_client_timeout(client: &ClientStream, timeout: Option<Duration>) -> io::Result<()> {
     let result = client.set_read_timeout(timeout);
-    // Darwin rejects SO_RCVTIMEO after both FINs, including when the
-    // receive buffer still holds the last request. Preserve those bytes.
     #[cfg(target_vendor = "apple")]
     if let Err(error) = &result
         && error.kind() == io::ErrorKind::InvalidInput

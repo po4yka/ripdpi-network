@@ -64,7 +64,7 @@ impl TelemetryCallbacks {
         }
     }
 
-    pub fn set_segment_loss_observer(&self, observer: Arc<dyn Fn(u64, u64) + Send + Sync>) {
+    pub fn set_segment_loss_observer(&self, observer: super::SegmentLossObserver) {
         if let Ok(mut guard) = self.segment_loss_observer.lock() {
             *guard = Some(observer);
         }

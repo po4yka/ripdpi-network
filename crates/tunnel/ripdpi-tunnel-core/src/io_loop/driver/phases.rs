@@ -2,8 +2,7 @@ use crate::stats::TunFault;
 use std::io;
 
 use ripdpi_packet_io::PacketIo;
-use smoltcp::iface::PollResult;
-use smoltcp::time::Instant;
+use smoltcp::{iface::PollResult, time::Instant};
 use tracing::warn;
 
 use crate::io_loop::bridge::{TunFlushOutcome, flush_device_tx_queue, pump_active_sessions};

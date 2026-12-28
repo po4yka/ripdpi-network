@@ -105,8 +105,6 @@ impl MonitorSession {
             native_log_level,
         );
         let mut worker_guard = self.worker.lock().map_err(|_| "monitor worker poisoned".to_string())?;
-        // The platform callback can re-enter destroy. Keep the worker slot locked
-        // from this check through publication so teardown cannot miss a new worker.
         if self.scan_control.lock().map_err(|_| "monitor scan control poisoned".to_string())?.destroyed {
             return Err("diagnostics session destroyed".to_string());
         }

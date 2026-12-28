@@ -105,8 +105,6 @@ impl LookupCache {
 
     pub(super) fn complete(&self, domain: &str, mut batch: ReceivedBatch) -> Result<DohBatchLookup, EncryptedDnsError> {
         let now = Instant::now();
-        // A zero TTL permits only the original transaction. Drop positive TTLs
-        // that elapsed while the other record types were still in flight.
         let cacheable = batch.expires_at().is_some_and(|expiry| expiry > now);
         batch.records.retain(|record| {
             record.record.min_ttl_secs == Some(0) || record.expires_at().is_none_or(|expiry| expiry > now)

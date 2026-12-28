@@ -40,7 +40,6 @@ def main():
         write_consumer(directory)
         env = dict(os.environ, CARGO_TARGET_DIR=str(ROOT / "target"), RUSTUP_TOOLCHAIN=tomllib.loads(
             (ROOT / "rust-toolchain.toml").read_text())["toolchain"]["channel"])
-        # The root package changes. Resolve offline and reject any new dependency.
         subprocess.run(["cargo", "metadata", "--offline", "--format-version=1", "--filter-platform", target],
                        cwd=directory, env=env, stdout=subprocess.DEVNULL, check=True)
         def packages(lock):

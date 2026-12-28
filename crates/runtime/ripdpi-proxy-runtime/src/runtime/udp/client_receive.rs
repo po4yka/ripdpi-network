@@ -236,10 +236,9 @@ pub(super) fn forward_datagram(
     for payload in held {
         match send_udp_flow_payload_with_host(state, entry, &payload, now, protect_path, None, packet.host.as_deref()) {
             Ok(true) => {
-                state.control.observe(RuntimeEvent::ApplicationTraffic { sent: payload.len() as u64, received: 0 })
+                state.control.observe(RuntimeEvent::ApplicationTraffic { sent: payload.len() as u64, received: 0 });
             }
             Ok(false) | Err(_) => {
-                // The remainder cannot form a complete flight on its own.
                 state.control.adaptive().discard_evolver_attempt(entry.evolution_attempt.take());
                 flow_state.remove(&key);
                 return Ok(());
@@ -260,7 +259,7 @@ pub(super) fn forward_datagram(
         packet.host.as_deref(),
     ) {
         Ok(true) => {
-            state.control.observe(RuntimeEvent::ApplicationTraffic { sent: packet.payload.len() as u64, received: 0 })
+            state.control.observe(RuntimeEvent::ApplicationTraffic { sent: packet.payload.len() as u64, received: 0 });
         }
         Ok(false) => {}
         Err(err) => {

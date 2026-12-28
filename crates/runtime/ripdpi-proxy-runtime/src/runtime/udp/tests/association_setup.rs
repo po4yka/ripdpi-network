@@ -68,7 +68,6 @@ fn delayed_associate_keeps_other_udp_flows_live_and_queues_in_order() {
     assert_eq!(&bytes[..n], encode_socks5_udp_packet(a, b"first"));
     send(b, b"pending");
     let mut second = greeting(&listener);
-    // B has not received even the method selection. Its slot already counts.
     send(b, b"queued");
     send(c, b"over limit");
     let reply = encode_socks5_udp_packet(a, b"ready");
@@ -82,7 +81,6 @@ fn delayed_associate_keeps_other_udp_flows_live_and_queues_in_order() {
     }
     assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
     drop(second);
-    // The control FIN frees B's slot. Send again if the pump has not yet seen the FIN.
     let deadline = Instant::now() + Duration::from_secs(2);
     let mut stopped = loop {
         send(c, b"cancel me");
@@ -102,8 +100,9 @@ fn delayed_associate_keeps_other_udp_flows_live_and_queues_in_order() {
 
 #[test]
 fn saturated_setup_retains_the_active_socket_and_still_blocks_disallowed_routes() {
+    use super::super::client_receive::UdpPolicyMemory;
     use super::super::client_receive::{UdpClientReceiveConfig, forward_datagram};
-    use super::super::setup::{Datagram, MAX_SETUPS, PendingSetups};
+    use super::super::setup::{Datagram, MAX_SETUPS};
 
     let receiver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     receiver.set_nonblocking(true).unwrap();
@@ -149,7 +148,7 @@ fn saturated_setup_retains_the_active_socket_and_still_blocks_disallowed_routes(
         feedback_nonce: None,
         feedback_budget: super::super::remote_feedback::new_budget(),
         quic_hellos: &mut QuicClientHelloTracker::default(),
-        policy_memory: &mut Default::default(),
+        policy_memory: &mut UdpPolicyMemory::default(),
         last_feedback_id: &mut 0,
     };
     for name in ["proxied.test", "blocked.test"] {

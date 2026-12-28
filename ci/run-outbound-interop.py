@@ -24,7 +24,6 @@ def prepare(directory):
     git("fetch", "--quiet", "--depth=1", "--filter=blob:none", "origin", REVISION)
     if git("rev-parse", "FETCH_HEAD") != REVISION:
         raise RuntimeError("Unexpected runner revision")
-    # Only extract the scripts. The peer runner must compile the current tree.
     git("checkout", REVISION, "--", "scripts/ci/_common.py", "scripts/ci/run-outbound-interop.py",
         "scripts/tests/run-outbound-interop.py", "scripts/tests/outbound-*-oracle/main.go")
     network = directory / "native/rust/network"
@@ -32,7 +31,6 @@ def prepare(directory):
     network.symlink_to(ROOT, target_is_directory=True)
     print("Network", subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
           "runner", REVISION, flush=True)
-    # Missing and duplicate cases must fail even when the pinned runner exits successfully.
     script = ast.parse((directory / "scripts/tests/run-outbound-interop.py").read_text())
     tests, = [ast.literal_eval(node.value) for node in script.body if isinstance(node, ast.Assign)
               and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "TESTS"]

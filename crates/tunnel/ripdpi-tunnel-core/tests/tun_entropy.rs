@@ -64,7 +64,6 @@ async fn packet_pipe_matches_descriptor_and_restarts_after_backpressure() {
 
     #[cfg(not(target_os = "ios"))]
     let reference = first_tunnel_syn_ack();
-    // A new network can assign a different interface address on restart.
     for subnet in [0, 0, 1] {
         let mut config = test_tunnel_config("127.0.0.1:1080".parse().unwrap());
         Arc::make_mut(&mut config).tunnel.ipv4 = Some(format!("10.0.{subnet}.1/24"));

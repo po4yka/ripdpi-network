@@ -26,6 +26,7 @@ use super::flow::UdpClientPacket;
 use super::flow::{UdpFlowActivationState, UdpFlowExpirySchedule, UdpFlowKey, udp_flow_at_capacity};
 use super::flow_selection::ensure_udp_flow_selected;
 use super::session::UdpFlowSession;
+use super::setup::PendingSetups;
 #[cfg(unix)]
 use super::upstream_pump::ready_udp_poll_keys;
 use super::upstream_pump::{UdpUpstreamPollScratch, pump_udp_upstream_responses};
@@ -1026,7 +1027,7 @@ fn one_flow_send_error_retires_only_that_flow() {
         &mut client_buffer,
         &mut pinned,
         super::client_receive::UdpClientReceiveConfig {
-            pending: &mut Default::default(),
+            pending: &mut PendingSetups::default(),
             running: crate::sync::Arc::new(crate::sync::AtomicBool::new(true)),
             control_peer_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
             requested_udp_source: SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)),
@@ -1087,7 +1088,7 @@ fn flow_send_error_moves_to_the_next_target_candidate() {
         &mut client_buffer,
         &mut pinned,
         super::client_receive::UdpClientReceiveConfig {
-            pending: &mut Default::default(),
+            pending: &mut PendingSetups::default(),
             running: crate::sync::Arc::new(crate::sync::AtomicBool::new(true)),
             control_peer_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
             requested_udp_source: SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)),
@@ -1354,5 +1355,4 @@ fn oversized_upstream_datagram_is_dropped_without_ending_the_association() {
     assert!(flow_state.contains_key(&flow_key), "the flow must survive one oversized datagram");
 }
 
-#[path = "tests/quic_correlation.rs"]
 mod quic_correlation;

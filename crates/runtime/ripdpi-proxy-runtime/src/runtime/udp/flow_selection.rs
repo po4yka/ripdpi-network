@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use crate::sync::{Arc, AtomicBool, Ordering};
 
+use super::feedback::note_udp_flow_timeout_failure;
 use super::flow::{UdpClientPacket, UdpFlowActivationState, UdpFlowKey, udp_flow_at_capacity};
 use super::session::UdpFlowSession;
 use super::setup::PendingSetups;
@@ -318,8 +319,6 @@ pub(super) fn update_udp_flow_selection(
     if route_changed || host_changed {
         state.control.adaptive().discard_evolver_attempt(entry.evolution_attempt.take());
     }
-    // A late SNI on an unanswered Initial completes the current flight. A
-    // different named flow needs fresh evidence even when reusing the socket.
     let new_flow = (host_changed || route_changed) && (entry.host.is_some() || entry.answered);
     if new_flow || selection.upstream.is_some() {
         entry.remote_feedback.reset_socket();
@@ -354,6 +353,40 @@ fn ensure_running(state: &RuntimeState, running: &AtomicBool) -> io::Result<()> 
         return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "UDP association stopped"));
     }
     Ok(())
+}
+
+impl PendingSetups {
+    fn advance(
+        &mut self,
+        state: &RuntimeState,
+        flows: &mut HashMap<UdpFlowKey, UdpFlowActivationState>,
+        key: &UdpFlowKey,
+        mut entry: UdpFlowActivationState,
+        protect_path: Option<&str>,
+        now: Instant,
+    ) -> io::Result<()> {
+        if entry.target_index + 1 < entry.target_candidates.len() && state.udp.may_use_socks(entry.destination_egress) {
+            let worker_state = state.clone();
+            let path = protect_path.map(str::to_owned);
+            let abandoned = entry.evolution_attempt;
+            if !self.start(state, key.clone(), entry.running.clone(), move || {
+                if try_advance_udp_preferred_target(&worker_state, path.as_deref(), &mut entry, now)? {
+                    return Ok(Some((entry, None)));
+                }
+                if entry.is_active(&worker_state) {
+                    note_udp_flow_timeout_failure(&worker_state, &entry)?;
+                }
+                Ok(None)
+            }) {
+                state.control.adaptive().discard_evolver_attempt(abandoned);
+            }
+        } else if try_advance_udp_preferred_target(state, protect_path, &mut entry, now)? {
+            flows.insert(key.clone(), entry);
+        } else {
+            note_udp_flow_timeout_failure(state, &entry)?;
+        }
+        Ok(())
+    }
 }
 
 pub(super) fn expire_udp_flows(

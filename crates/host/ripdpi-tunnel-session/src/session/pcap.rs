@@ -31,9 +31,6 @@ use crate::pcap::{
     PcapCaptureMetadata, PcapCaptureSet, PcapWriterFailure, WriterStopResult, cleanup_captures, list_captures,
 };
 
-// Keep the directory reserved while the owner opens files, waits for a
-// writer, or finalizes it. None means that the owner has the set outside
-// the registry. A concurrent retirement must also cancel a pending open.
 struct CaptureSlot {
     dir: PathBuf,
     set_id: u64,
@@ -82,7 +79,6 @@ pub fn pcap_start(session_handle: TunnelSessionId, capture_dir: PathBuf, max_fil
     let (stats, set_id) = {
         let state = session.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let TunnelSessionState::Running { stats, .. } = &*state else { return 0 };
-        // Canonicalization can outlive the run that requested the capture.
         if !Arc::ptr_eq(&running_stats, stats) {
             return 0;
         }
@@ -252,8 +248,6 @@ fn cleanup_capture_store(capture_dir: &std::path::Path) -> std::io::Result<()> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
-    // Take the storage lock before sampling active IDs. A new writer must
-    // reserve storage before it creates its first file.
     cleanup_captures(&capture_dir, || {
         let mut registry = REGISTRY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         reap_retired(&mut registry);
@@ -645,7 +639,6 @@ mod tests {
             state: Mutex::new(TunnelSessionState::Running { cancel: cancel.clone(), stats: test_stats(), worker }),
         });
         let other = TunnelSessionId::from_i64(key as i64);
-        // The writer needs this lock to rename the finished file.
         let storage = crate::pcap::lock_storage();
         let writer = std::thread::spawn(move || stop_capture(capture, false));
         let deadline = Instant::now() + Duration::from_secs(1);
