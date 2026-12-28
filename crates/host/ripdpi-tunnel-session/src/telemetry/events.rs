@@ -7,9 +7,10 @@ use ripdpi_tunnel_core::{Stats, TcpConnectObservation};
 use super::TunnelTelemetryState;
 
 impl TunnelTelemetryState {
-    pub(crate) fn begin_run(&self) {
+    pub(crate) fn begin_run(&self, stats: &Stats) {
         self.last_error.store(None);
         self.quality_window.reset();
+        self.observe_stats(stats);
         self.relay_dns_route.store(None);
         self.relay_dns_fail_closed.store(false, Ordering::Relaxed);
     }
@@ -25,7 +26,7 @@ impl TunnelTelemetryState {
         }
     }
 
-    pub(crate) fn observe_stats(&self, stats: &Stats) {
+    fn observe_stats(&self, stats: &Stats) {
         let dns_histogram = self.dns_histogram.clone();
         stats.callbacks.set_dns_latency_observer(Arc::new(move |ms| dns_histogram.record(ms)));
 

@@ -36,8 +36,8 @@ fn public_doh_labels_do_not_expose_private_routes_or_merge_health_keys() {
         .unwrap();
     assert_eq!(pool.inner.labels, ["https://dns.google", "https://dns.google"]);
     assert_ne!(pool.inner.keys[0], pool.inner.keys[1]);
-    assert_eq!(crate::endpoints::metric_resolver_id(pool.inner.resolvers[0].endpoint()), "custom");
-    assert_eq!(crate::endpoints::metric_resolver_id(&google_doh_endpoint()), "google");
+    assert_eq!(crate::catalog::metric_resolver_id(pool.inner.resolvers[0].endpoint()), "custom");
+    assert_eq!(crate::catalog::metric_resolver_id(&google_doh_endpoint()), "google");
 }
 
 #[tokio::test]

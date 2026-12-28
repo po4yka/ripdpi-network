@@ -111,12 +111,12 @@ pub struct SessionEvents(Arc<EventQueue>);
 impl SessionEvents {
     pub fn proxy(id: &str) -> Self {
         let rings = &global_event_rings().inner;
-        rings.proxy_sessions.register(id, rings.proxy.sender.capacity().unwrap_or(1))
+        rings.proxy_sessions.register(id, rings.proxy.capacity())
     }
 
     pub fn tunnel(id: &str) -> Self {
         let rings = &global_event_rings().inner;
-        rings.tunnel_sessions.register(id, rings.tunnel.sender.capacity().unwrap_or(1))
+        rings.tunnel_sessions.register(id, rings.tunnel.capacity())
     }
 
     pub fn drain(&self) -> Vec<NativeEventRecord> {
@@ -160,6 +160,10 @@ impl EventQueue {
         }
     }
 
+    fn capacity(&self) -> usize {
+        self.sender.capacity().unwrap_or(1)
+    }
+
     fn push_drop_oldest_routed(&self, event: NativeEventRecord) {
         match self.sender.try_send(event) {
             Ok(()) => {}
@@ -169,7 +173,7 @@ impl EventQueue {
                     if let Ok(evicted) = self.receiver.try_recv()
                         && let Some(runtime_id) = evicted.runtime_id.as_ref()
                     {
-                        increment_runtime_drop(&mut state, runtime_id, self.sender.capacity().unwrap_or(1));
+                        increment_runtime_drop(&mut state, runtime_id, self.capacity());
                     }
                     let _ = self.sender.try_send(event);
                 }
@@ -177,7 +181,7 @@ impl EventQueue {
                     let mut state = poisoned.into_inner();
                     self.flush_contended_drops(&mut state);
                     if let Some(runtime_id) = event.runtime_id.as_ref() {
-                        increment_runtime_drop(&mut state, runtime_id, self.sender.capacity().unwrap_or(1));
+                        increment_runtime_drop(&mut state, runtime_id, self.capacity());
                     }
                 }
                 Err(TryLockError::WouldBlock) => self.record_contended_drop(event.runtime_id),
@@ -279,7 +283,7 @@ impl EventQueue {
 
     fn flush_contended_drops(&self, state: &mut EventQueueState) {
         while let Some(runtime_id) = self.contended_drop_notices.pop() {
-            increment_runtime_drop(state, &runtime_id, self.sender.capacity().unwrap_or(1));
+            increment_runtime_drop(state, &runtime_id, self.capacity());
         }
     }
 }
