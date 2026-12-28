@@ -225,7 +225,8 @@ impl TransportConfig {
 
     /// Pad UDP datagrams carrying application data to current maximum UDP payload size
     ///
-    /// Disabled by default. Loss probes use the smaller of the minimum MTU and the path MTU.
+    /// Disabled by default. Client handshake packets and application loss probes
+    /// use the smaller of the minimum MTU and the path MTU as the padding floor.
     ///
     /// Enabling this helps mitigate traffic analysis by network observers, but it increases
     /// bandwidth usage. Without this mitigation precise plain text size of application datagrams as

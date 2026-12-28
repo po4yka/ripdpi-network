@@ -3956,6 +3956,30 @@ fn min_mtu_limits_application_loss_probes() {
 }
 
 #[test]
+fn pad_client_handshake_loss_probe() {
+    let _guard = subscribe();
+    let mut config = client_config();
+    let mut transport = TransportConfig::default();
+    transport.pad_to_mtu(true).enable_segmentation_offload(false);
+    config.transport_config(Arc::new(transport));
+    let mut pair = Pair::default();
+    let client_ch = pair.begin_connect(config);
+    pair.drive_client();
+    pair.drive_server();
+    let server_ch = pair.server.assert_accept();
+    pair.client.drive(pair.time, pair.server.addr);
+    assert!(!pair.client.outbound.is_empty());
+    pair.client.outbound.clear();
+
+    pair.time = pair.client.next_wakeup().unwrap();
+    pair.client.drive(pair.time, pair.server.addr);
+    let sizes: Vec<_> = pair.client.outbound.iter().map(|(tx, _)| tx.size).collect();
+    assert_eq!(sizes, [1200, 1200]);
+    pair.drive();
+    pair.finish_connect(client_ch, server_ch);
+}
+
+#[test]
 fn pad_small_application_loss_probe_to_min_mtu() {
     check_application_loss_probe(&[42; 49]);
 }

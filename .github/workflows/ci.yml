@@ -33,7 +33,7 @@ jobs:
       # This patched dependency is outside the workspace test set.
       - run: "cargo test --manifest-path vendor/russh/Cargo.toml --locked --jobs 2 --lib cipher::"
       - name: Check QUIC padding and loss probe limits
-        run: cargo test --manifest-path vendor/quinn-proto/Cargo.toml --locked --jobs 2 --lib -- application_loss_probe pad_to_mtu min_mtu_
+        run: cargo test --manifest-path vendor/quinn-proto/Cargo.toml --locked --jobs 2 --lib -- loss_probe pad_to_mtu min_mtu_
       - run: rustup target add x86_64-pc-windows-gnu
       - run: cargo check --manifest-path vendor/sysinfo/Cargo.toml --locked --target x86_64-pc-windows-gnu
   ios:

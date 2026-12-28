@@ -790,6 +790,9 @@ impl Connection {
             // https://tools.ietf.org/html/draft-ietf-quic-transport-34#section-14.1
             pad_datagram |=
                 space_id == SpaceId::Initial && (self.side.is_client() || ack_eliciting);
+            pad_datagram |= space_id == SpaceId::Handshake
+                && self.side.is_client()
+                && self.config.pad_to_mtu;
 
             if close {
                 trace!("sending CONNECTION_CLOSE");

@@ -20,4 +20,6 @@ The standalone workspace isolates upstream test dependencies.
 For connections with `pad_to_mtu`, pad a short application loss probe to
 the capacity of its datagram. The limit still accounts for a decrease in
 the path MTU. Without this change, a probe can reveal the size of a short
-DNS request after the path MTU increases. The default stays off.
+DNS request after the path MTU increases. Also pad client handshake
+datagrams to the minimum MTU so a lost final flight does not send short
+retries. The default stays off.
